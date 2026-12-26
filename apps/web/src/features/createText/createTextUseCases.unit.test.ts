@@ -210,17 +210,28 @@ describe(CreateTextUseCases, () => {
     ["title", 500],
     ["description", 4000],
     ["text", 4000],
-  ] as const)("should trim and limit %s to %i code points", (name, limit) => {
+  ] as const)("should preserve %s above %i code points and block submission", (name, limit) => {
     const element = elements[name];
     const value = "😀".repeat(limit);
 
-    element.value = "  " + value + "x  ";
+    elements.title.value = "Title";
+    elements.text.value = "Text";
+    const draft = "  x" + value + "  ";
+
+    element.value = draft;
     element.dispatchEvent(new Event("input"));
 
-    expect(element.value).toBe(value);
+    elements.submit.click();
+    expect(api.requests).toEqual([]);
+    expect(element.value).toBe(draft);
+    expect(element.getAttribute("aria-invalid")).toBe("true");
     expect(element.parentElement?.querySelector(".limit-text")?.textContent).toBe(
-      String(limit) + "/" + limit,
+      String(limit + 1) + "/" + limit,
     );
+
+    element.value = value;
+    element.dispatchEvent(new Event("input"));
+    expect(element.getAttribute("aria-invalid")).toBe("false");
   });
 
   it("should copy a generated URL on click", async () => {
@@ -229,8 +240,22 @@ describe(CreateTextUseCases, () => {
     await createText();
     copy.click();
 
+    expect(trackedEvents).toEqual([{ name: "text_created" }]);
+    await vi.waitFor(() => expect(copy.textContent).toContain("(copied)"));
     expect(clipboard.text).toBe("http://localhost:3000?textId=text-1");
     expect(trackedEvents).toEqual([{ name: "text_created" }, { name: "game_link_copied" }]);
+  });
+
+  it("should report a denied copy without announcing or tracking success", async () => {
+    const { copy, error } = elements;
+
+    await createText();
+    vi.spyOn(clipboard, "writeText").mockRejectedValueOnce(new Error("Denied"));
+    copy.click();
+
+    await vi.waitFor(() => expect(error.classList).not.toContain("hide"));
+    expect(copy.textContent).not.toContain("(copied)");
+    expect(trackedEvents).toEqual([{ name: "text_created" }]);
   });
 
   it("should hide the alert that a generated URL was copied 5 seconds after the last copy", async () => {
@@ -239,8 +264,10 @@ describe(CreateTextUseCases, () => {
 
     await createText();
     copy.click();
+    await vi.waitFor(() => expect(alert()).toBe("(copied)"));
     time.advance(4_000);
     copy.click();
+    await vi.waitFor(() => expect(trackedEvents).toHaveLength(3));
     time.advance(4_999);
 
     expect(alert()).toBe("(copied)");

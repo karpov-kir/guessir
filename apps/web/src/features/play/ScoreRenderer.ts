@@ -70,7 +70,7 @@ export class ScoreRenderer {
 
   private renderProgress() {
     // Rounded down, so 100% appears only once every word is found
-    const percent = this.wordLikeCount ? Math.floor((this.score / this.wordLikeCount) * 100) : 0;
+    const percent = this.wordLikeCount && Math.floor((this.score * 100) / this.wordLikeCount);
 
     this.percent.textContent = `${percent}%`;
     this.progress.setAttribute("aria-valuenow", this.score.toString());

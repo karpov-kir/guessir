@@ -1,10 +1,4 @@
-import {
-  getGroupingWords,
-  isLetter,
-  isWordCharacter,
-  normalizeCharacter,
-  normalizeWord,
-} from "./LexemeNormalizer.js";
+import { getGroupingWords, normalizeText, normalizeWord } from "./LexemeNormalizer.js";
 import type { Lexeme, LexemeAnalysis } from "./types.js";
 
 const PUNCTUATION_CHARACTERS = new Set([",", ".", "!", "?", ";"]);
@@ -16,49 +10,43 @@ const PUNCTUATION_CHARACTERS = new Set([",", ".", "!", "?", ";"]);
  * a base and a combining mark is the one letter a guess types.
  */
 export function analyze(rawText: string): LexemeAnalysis {
-  const text = rawText.normalize("NFC").trim();
+  const text = normalizeText(rawText);
   const lexemes: Lexeme[] = [];
 
-  for (let i = 0; i < text.length; i++) {
-    const character = normalizeCharacter(text[i]);
+  // A mark belongs to the preceding letter. Variation selectors only change presentation.
+  const tokens = text.matchAll(/(?:\p{L}(?:(?!\p{Variation_Selector})\p{M})*|['-])+|./gsu);
 
-    if (isWordCharacter(character)) {
-      const initial = text[i];
-      let word = character;
-
-      while (i + 1 < text.length && isWordCharacter(normalizeCharacter(text[i + 1]))) {
-        word += normalizeCharacter(text[++i]);
-      }
-
-      if (word.length > 1 || isLetter(word)) {
-        const words = normalizeWord(initial, word).split(" ");
-
-        words.forEach((normalized, index) => {
+  for (const [token] of tokens) {
+    if (/\p{L}/u.test(token)) {
+      normalizeWord(token)
+        .split(" ")
+        .forEach((normalized, index) => {
           if (index > 0) {
             lexemes.push({ normalized: " ", isWord: false });
           }
           lexemes.push({ normalized, isWord: true });
         });
-        continue;
-      }
+      continue;
     }
 
     const last = lexemes.at(-1)?.normalized;
 
-    if (!last || (character === " " && last === " ")) {
+    if (!last || (token === " " && last === " ")) {
       continue;
     }
-    if (last === " " && (character === "\n" || PUNCTUATION_CHARACTERS.has(character))) {
+    if (last === " " && (token === "\n" || PUNCTUATION_CHARACTERS.has(token))) {
       lexemes.pop();
     }
     if (
-      character === "\n" &&
+      token === "\n" &&
       lexemes.at(-1)?.normalized === "\n" &&
       lexemes.at(-2)?.normalized === "\n"
     ) {
       continue;
     }
-    lexemes.push({ normalized: character, isWord: false });
+    for (const normalized of token) {
+      lexemes.push({ normalized, isWord: false });
+    }
   }
 
   const indexesByWord = new Map<string, number[]>();

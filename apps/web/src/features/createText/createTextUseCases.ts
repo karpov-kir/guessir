@@ -31,7 +31,7 @@ function newField(
   hint: string,
   limit: number,
 ) {
-  const counter = newElement("div", { class: "limit-text" });
+  const counter = newElement("div", { class: "limit-text" }, `0/${limit}`);
   const element = newElement(
     "div",
     { class: "field" },
@@ -141,7 +141,6 @@ export class CreateTextUseCases {
       ),
     );
 
-    this.limitInputsLength();
     for (const { control } of this.fields) {
       control.addEventListener("input", () => this.handleInputsChange(control));
     }
@@ -167,37 +166,24 @@ export class CreateTextUseCases {
     };
   }
 
-  private limitInputsLength() {
-    // The server and its Postgres columns count code points.
-    for (const { control, limit, counter } of this.fields) {
-      const points = Array.from(control.value.trim());
-      if (points.length > limit) {
-        points.length = limit;
-        control.value = points.join("");
+  /** Marks only the edited field until the author submits the form. */
+  private validateForm(edited?: HTMLElement) {
+    let isValid = true;
+
+    for (const field of this.fields) {
+      const { control, limit, counter } = field;
+      const length = Array.from(control.value.trim()).length;
+      const isInvalid = length > limit || (length === 0 && field !== this.description);
+
+      counter.textContent = `${length}/${limit}`;
+      if (!edited || edited === control) {
+        control.classList.toggle("invalid", isInvalid);
+        control.setAttribute("aria-invalid", String(isInvalid));
       }
-      counter.textContent = String(points.length) + "/" + limit;
+      if (isInvalid) {
+        isValid = false;
+      }
     }
-  }
-
-  /**
-   * Returns whether the title and the text are both filled in. Given `limitToElement`, the check
-   * marks only that field, so a user who is typing sees no error on other fields yet.
-   */
-  private validateForm(limitToElement?: HTMLElement) {
-    const { title, text } = this.getValues();
-    const isValid = Boolean(title && text);
-
-    const markValidity = (element: HTMLElement, isElementValid: boolean) => {
-      if (limitToElement && limitToElement !== element) {
-        return;
-      }
-
-      element.classList.toggle("invalid", !isElementValid);
-      element.setAttribute("aria-invalid", String(!isElementValid));
-    };
-
-    markValidity(this.title.control, Boolean(title));
-    markValidity(this.text.control, Boolean(text));
 
     return isValid;
   }
@@ -213,13 +199,13 @@ export class CreateTextUseCases {
   }
 
   private cleanForm() {
-    for (const { control } of this.fields) {
+    for (const { control, counter, limit } of this.fields) {
       control.value = "";
+      counter.textContent = `0/${limit}`;
     }
     for (const checkbox of this.checkboxes) {
       checkbox.checked = true;
     }
-    this.limitInputsLength();
   }
 
   private handleInputsChange(inputElement: HTMLElement) {
@@ -227,7 +213,6 @@ export class CreateTextUseCases {
     this.result.classList.add("hide");
 
     this.copiedAlert.remove();
-    this.limitInputsLength();
     this.validateForm(inputElement);
   }
 
@@ -268,16 +253,29 @@ export class CreateTextUseCases {
   private attachCopyGeneratedUrlHandler() {
     let cancelAlertTimer: (() => void) | undefined;
 
-    this.copy.addEventListener("click", () => {
-      void this.deps.clipboard.writeText(this.link.textContent);
+    const copyLink = async () => {
+      cancelAlertTimer?.();
+      this.copiedAlert.remove();
+      this.error.classList.add("hide");
+
+      try {
+        await this.deps.clipboard.writeText(this.link.textContent);
+      } catch (error) {
+        logger.error("Failed to copy the game link", error);
+        this.error.textContent = "Could not copy the link. Copy it manually.";
+        this.error.classList.remove("hide");
+        return;
+      }
+
       track(AnalyticsEvents.GameLinkCopied);
       this.copy.appendChild(this.copiedAlert);
 
-      cancelAlertTimer?.();
       cancelAlertTimer = this.deps.clock.schedule(() => {
         this.copiedAlert.remove();
       }, copiedAlertMs);
-    });
+    };
+
+    this.copy.addEventListener("click", () => void copyLink());
   }
 }
 

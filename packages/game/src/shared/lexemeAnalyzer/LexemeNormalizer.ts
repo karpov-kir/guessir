@@ -1,14 +1,3 @@
-const CHARACTERS_TO_NORMALIZED_CHARACTERS = new Map([
-  ["—", "-"],
-  ["’", "'"],
-  ["`", "'"],
-]);
-// A letter of any script in the basic plane, or a mark that joins one, so a word from another
-// language inside an English text, such as Café or İstanbul, stays whole
-const LETTER_RE = /^[\p{L}\p{Mn}\p{Mc}]$/u;
-// The variation selectors are marks too, but they only pick how an emoji such as ❤️ looks
-const VARIATION_SELECTOR_RE = /^[\uFE00-\uFE0F]$/u;
-
 const contractions = new Map([
   ["don't", "do not"],
   ["doesn't", "does not"],
@@ -46,33 +35,28 @@ const contractions = new Map([
   // expansion, so `getGroupingWords` handles them instead.
 ]);
 
-/** Keeps İ intact because its lowercase form spans two code points. */
-export function normalizeCharacter(character: string) {
-  const lower = character.toLowerCase();
-
-  return CHARACTERS_TO_NORMALIZED_CHARACTERS.get(lower) ?? (lower.length === 1 ? lower : character);
-}
-
-export function isLetter(character: string) {
-  return LETTER_RE.test(character) && !VARIATION_SELECTOR_RE.test(character);
-}
-
-export function isWordCharacter(character: string) {
-  return character === "'" || character === "-" || isLetter(character);
+export function normalizeText(text: string) {
+  return text.normalize("NFC").trim().replaceAll("—", "-").replaceAll(/[’`]/g, "'");
 }
 
 /** Keeps the initial capital on the first word of an expansion, such as "Need not". */
-export function normalizeWord(initial: string, word: string) {
-  const expanded = contractions.get(word) ?? word;
+export function normalizeWord(word: string) {
+  const [initial] = word;
+  // Keep İ intact because its lowercase form spans two code points.
+  const lower = Array.from(word, (letter) => (letter === "İ" ? letter : letter.toLowerCase())).join(
+    "",
+  );
+  const expanded = contractions.get(lower) ?? lower;
 
   if (expanded === "i") {
     return "I";
   }
 
-  return initial === expanded[0].toUpperCase() ? initial + expanded.slice(1) : expanded;
+  const [first] = expanded;
+  return initial === first.toUpperCase() ? initial + expanded.slice(first.length) : expanded;
 }
 
-/** A possessive or ambiguous contraction also matches a guess of its base word. */
+/** Also matches the base word before `'s` or `'d`. */
 export function getGroupingWords(word: string) {
   const lower = word.toLowerCase();
 

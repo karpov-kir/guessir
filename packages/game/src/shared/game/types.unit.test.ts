@@ -45,11 +45,18 @@ describe("textSkeletonSchema", () => {
 });
 
 describe("guessDtoSchema", () => {
+  it("should accept a word as long as a text and reject one more code point", () => {
+    const word = "𐐨".repeat(4000);
+
+    expect(guessDtoSchema.safeParse({ word }).success).toBe(true);
+    expect(guessDtoSchema.safeParse({ word: word + "a" }).success).toBe(false);
+  });
+
   it("should read a word", () => {
     expect(guessDtoSchema.parse({ word: "one" })).toEqual({ word: "one" });
   });
 
-  it.each([{}, { word: 3 }, { word: "" }, { word: "a".repeat(101) }, { word: "one", index: 0 }])(
+  it.each([{}, { word: 3 }, { word: "" }, { word: "one", index: 0 }])(
     "should reject the body %o",
     (body) => {
       expect(guessDtoSchema.safeParse(body).success).toBe(false);

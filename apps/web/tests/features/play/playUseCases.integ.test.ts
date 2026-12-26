@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Logger, LogLevel, type LogSink } from "@guessir/logger";
 
 import { FakeGame } from "#tests/utils/fakeGame.js";
 import { recordTrackedEvents } from "#tests/utils/trackedEvents.js";
@@ -110,35 +111,36 @@ describe(PlayUseCases, () => {
     expect(getGuessInput().value).toBe("unknown");
   });
 
-  it("should announce a guess that could not be checked, without counting it as a miss", async () => {
+  it("should announce a guess that could not be checked, without counting it as a miss", async ({
+    onTestFinished,
+  }) => {
+    const sink = vi.fn<LogSink>();
+
+    onTestFinished(() => Logger.install(() => {}, LogLevel.Silent));
+
+    Logger.install(sink, LogLevel.Error);
     game.failMove("guess");
+    submitGuess("private-guess");
 
-    submitGuess("one");
-    expect(getGuessInput().value).toBe("one");
-    await settle();
-
-    expect(getStatus()).toBe("Could not check this guess");
+    await vi.waitFor(() => expect(getStatus()).toBe("Could not check this guess"));
+    expect(sink).toHaveBeenCalledOnce();
+    expect(JSON.stringify(sink.mock.calls)).not.toContain("private-guess");
     expect(isGuessInputShaken()).toBe(false);
-    expect(getGuessInput().value).toBe("one");
+    expect(getGuessInput().value).toBe("private-guess");
     expect(getScore()).toBe("0");
   });
 
-  it.each([
-    { outcome: "a hit", word: "one", prepareGame: () => undefined },
-    { outcome: "a miss", word: "unknown", prepareGame: () => undefined },
-    { outcome: "a failure", word: "one", prepareGame: () => game.failMove("guess") },
-  ])(
-    "should keep the word the player typed while the guess was checked, after $outcome",
-    async ({ word, prepareGame }) => {
-      prepareGame();
+  it.each(["hit", "miss", "failure"])("should keep new input after a %s", async (outcome) => {
+    if (outcome === "failure") {
+      game.failMove("guess");
+    }
 
-      submitGuess(word);
-      typeGuess("two");
-      await settle();
+    submitGuess(outcome === "miss" ? "unknown" : "one");
+    typeGuess("two");
 
-      expect(getGuessInput().value).toBe("two");
-    },
-  );
+    await vi.waitUntil(() => (outcome === "hit" ? getScore() === "1" : getStatus()));
+    expect(getGuessInput().value).toBe("two");
+  });
 
   it("should keep a status announced while a hit was checked", async () => {
     const releaseGuess = game.holdNextMove("guess");
@@ -147,12 +149,10 @@ describe(PlayUseCases, () => {
 
     submitGuess("one");
     clickWord(1);
-    await settle();
-
-    expect(getStatus()).toBe("Could not open this word");
+    await vi.waitFor(() => expect(getStatus()).toBe("Could not open this word"));
 
     releaseGuess();
-    await settle();
+    await vi.waitFor(() => expect(getScore()).toBe("1"));
 
     expect(getStatus()).toBe("Could not open this word");
   });
@@ -258,6 +258,8 @@ describe(PlayUseCases, () => {
     await settle();
     submitGuess("unknown");
     await settle();
+    toggleCheckbox("#show-first-letters-checkbox");
+    toggleCheckbox("#show-first-letters-checkbox");
     toggleCheckbox("#show-first-letters-checkbox");
     await settle();
     toggleCheckbox("#show-text-checkbox");
