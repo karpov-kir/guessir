@@ -26,6 +26,7 @@ const getElements = (root: HTMLElement) => ({
     type: HTMLButtonElement,
   }),
   error: requireElement({ root, selector: "#generate-url-error", type: HTMLElement }),
+  linkContainer: requireElement({ root, selector: "#generated-url-container", type: HTMLElement }),
   link: requireElement({
     root,
     selector: "#generated-url",
@@ -73,6 +74,8 @@ describe(CreateTextUseCases, () => {
   });
 
   it("should create a text when the form is submitted", async () => {
+    expect(elements.linkContainer.classList).toContain("hide");
+
     await createText();
 
     expect(api.texts).toEqual(
@@ -89,6 +92,7 @@ describe(CreateTextUseCases, () => {
         ],
       ]),
     );
+    expect(elements.linkContainer.classList).not.toContain("hide");
     expect(elements.link.textContent).toBe("http://localhost:3000?textId=text-1");
     expect(elements.link.href).toBe("http://localhost:3000/?textId=text-1");
     expect(trackedEvents).toEqual([{ name: "text_created" }]);
@@ -111,6 +115,7 @@ describe(CreateTextUseCases, () => {
     const { error, submit, text, title } = elements;
 
     api.failNextRequest(new Error("Test error"));
+    expect(error.classList).toContain("hide");
 
     text.value = "Text text";
     title.value = "Test title";
@@ -118,6 +123,7 @@ describe(CreateTextUseCases, () => {
     submit.click();
 
     await vi.waitFor(() => expect(error.textContent).toBe("Test error"));
+    expect(error.classList).not.toContain("hide");
     expect(title.value).toBe("Test title");
     expect(text.value).toBe("Text text");
     expect(trackedEvents).toEqual([]);

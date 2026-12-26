@@ -20,6 +20,10 @@ describe("GameLoadingUseCases.load", () => {
     const game = await newGameLoadingUseCases({ api }).load("?textId=..%2Fadmin%3Fx%23y");
 
     await expect(game.guess("one")).resolves.toEqual([{ index: 0, word: "One" }]);
+    expect(api.requests).toEqual([
+      { method: "GET", path: "texts/..%2Fadmin%3Fx%23y" },
+      { method: "POST", path: "texts/..%2Fadmin%3Fx%23y/guesses" },
+    ]);
     expect(game.skeleton).toEqual({
       title: "Title",
       allowShowingFirstLetters: true,

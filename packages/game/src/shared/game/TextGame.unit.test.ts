@@ -191,6 +191,12 @@ describe("an English text with words from other languages", () => {
     expect(game.guess("cafe\u0301")).toEqual([{ index: 2, word: "café" }]);
   });
 
+  it("should keep a Mongolian variation selector inside a guessable word", () => {
+    const word = "ᠠ\u180Bᠪᠠ";
+
+    expect(play(word, [word])).toEqual({ words: [word], found: [[word]] });
+  });
+
   it("should keep İ in its word, and find İstanbul's by its base word", () => {
     expect(play("To İstanbul's port", ["İstanbul", "İstanbul's"])).toEqual({
       words: ["To", "İstanbul's", "port"],

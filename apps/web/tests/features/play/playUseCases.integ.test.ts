@@ -109,6 +109,9 @@ describe(PlayUseCases, () => {
     expect(isGuessInputShaken()).toBe(true);
     expect(getStatus()).toBe("No new words for this guess");
     expect(getGuessInput().value).toBe("unknown");
+
+    getGuessInput().dispatchEvent(new Event("animationend"));
+    expect(isGuessInputShaken()).toBe(false);
   });
 
   it("should announce a guess that could not be checked, without counting it as a miss", async ({

@@ -115,7 +115,16 @@ describe("the texts API over HTTP", () => {
 
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({ statusCode: 500, message: "Internal server error" });
-    expect(lines.filter(({ level }) => level === LogLevel.Error)).toHaveLength(1);
+    expect(lines.filter(({ level }) => level === LogLevel.Error)).toEqual([
+      {
+        kind: "line",
+        level: LogLevel.Error,
+        scope: ["ExceptionsHandler"],
+        args: [
+          "Query failed: QueryError: SQLSTATE 22001; INSERT INTO texts VALUES ($1); code 22001",
+        ],
+      },
+    ]);
     expect(JSON.stringify(lines)).not.toContain("One two");
   });
 

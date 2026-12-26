@@ -13,8 +13,7 @@ export function analyze(rawText: string): LexemeAnalysis {
   const text = normalizeText(rawText);
   const lexemes: Lexeme[] = [];
 
-  // A mark belongs to the preceding letter. Variation selectors only change presentation.
-  const tokens = text.matchAll(/(?:\p{L}(?:(?!\p{Variation_Selector})\p{M})*|['-])+|./gsu);
+  const tokens = text.matchAll(/(?:\p{L}\p{M}*|['-])+|./gsu);
 
   for (const [token] of tokens) {
     if (/\p{L}/u.test(token)) {
