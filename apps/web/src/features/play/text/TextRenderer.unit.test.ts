@@ -1,7 +1,7 @@
 import { TextGame } from "@guessir/game";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
-import { getElements, TextRenderer } from "./TextRenderer";
+import { TextRenderer } from "./TextRenderer";
 import { WordHint } from "./WordRenderer";
 
 const textGame = new TextGame({
@@ -35,10 +35,10 @@ describe(TextRenderer, () => {
   });
 
   it("should render the text with every word hidden behind a placeholder", () => {
-    const { titleElement, descriptionElement } = getElements(textRenderer.getElement());
+    const root = textRenderer.getElement();
 
-    expect(titleElement.textContent).toBe("Test title");
-    expect(descriptionElement.textContent).toBe("Test description");
+    expect(root.querySelector("#title")?.textContent).toBe("Test title");
+    expect(root.querySelector("#description")?.textContent).toBe("Test description");
     expect(getLexemeElements()).toHaveLength(4);
     expect(getFirstLetterElements()).toHaveLength(4);
     expect(getWordTexts()).toEqual(["___", "___", "_____", "____"]);
@@ -102,12 +102,10 @@ describe(TextRenderer, () => {
   });
 
   it("should not render the title and description if they are empty", () => {
-    const { titleElement, descriptionElement } = getElements(
-      new TextRenderer({ lexemes, onRevealRequest }).getElement(),
-    );
+    const root = new TextRenderer({ lexemes, onRevealRequest }).getElement();
 
-    expect(titleElement.classList).toContain("hide");
-    expect(descriptionElement.classList).toContain("hide");
+    expect(root.querySelector("#title")?.classList).toContain("hide");
+    expect(root.querySelector("#description")?.classList).toContain("hide");
   });
 
   it("should show guessed words", () => {

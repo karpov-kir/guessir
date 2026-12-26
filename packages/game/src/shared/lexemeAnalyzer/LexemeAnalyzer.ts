@@ -1,13 +1,11 @@
-import { LexemeAnalyzerStore } from "./LexemeAnalyzerStore.js";
-import * as LexemeAnalyzerUtils from "./lexemeAnalyzerUtils.js";
-import * as LexemeNormalizer from "./LexemeNormalizer.js";
 import {
-  Lexeme,
-  LexemeAnalysis,
-  LexemeType,
-  NormalizedPrimitiveLexemeNominal,
-  PrimitiveLexemeNominal,
-} from "./types.js";
+  getGroupingWords,
+  isLetter,
+  isWordCharacter,
+  normalizeCharacter,
+  normalizeWord,
+} from "./LexemeNormalizer.js";
+import type { Lexeme, LexemeAnalysis } from "./types.js";
 
 const PUNCTUATION_CHARACTERS = new Set([",", ".", "!", "?", ";"]);
 
@@ -19,121 +17,63 @@ const PUNCTUATION_CHARACTERS = new Set([",", ".", "!", "?", ";"]);
  */
 export function analyze(rawText: string): LexemeAnalysis {
   const text = rawText.normalize("NFC").trim();
-  const lexemeAnalyzerStore = new LexemeAnalyzerStore();
-  let buffer = LexemeAnalyzerUtils.createEmptyBuffer();
-  let startIndex = 0;
+  const lexemes: Lexeme[] = [];
 
-  function processPrimitiveLexeme(endIndex: number) {
-    addPrimitiveLexeme(
-      lexemeAnalyzerStore,
-      buffer.primitiveLexeme,
-      buffer.normalizedPrimitiveLexeme,
-      startIndex,
-      endIndex,
-    );
-    buffer = LexemeAnalyzerUtils.createEmptyBuffer();
-    startIndex = endIndex + 1;
-  }
+  for (let i = 0; i < text.length; i++) {
+    const character = normalizeCharacter(text[i]);
 
-  for (let i = 0, l = text.length; i < l; i++) {
-    const character = text[i];
-    const nextCharacter = text[i + 1];
-    const normalizedCharacter = LexemeNormalizer.normalizeCharacter(character);
+    if (isWordCharacter(character)) {
+      const initial = text[i];
+      let word = character;
 
-    if (LexemeNormalizer.isWordCharacter(normalizedCharacter)) {
-      const nextNormalizedCharacter =
-        nextCharacter === undefined
-          ? undefined
-          : LexemeNormalizer.normalizeCharacter(nextCharacter);
-      const isWordBoundary =
-        nextNormalizedCharacter === undefined ||
-        !LexemeNormalizer.isWordCharacter(nextNormalizedCharacter);
-
-      LexemeAnalyzerUtils.addCharacterToBuffer(
-        buffer,
-        character,
-        normalizedCharacter,
-        isWordBoundary,
-      );
-
-      if (isWordBoundary) {
-        processPrimitiveLexeme(i);
+      while (i + 1 < text.length && isWordCharacter(normalizeCharacter(text[i + 1]))) {
+        word += normalizeCharacter(text[++i]);
       }
-    } else {
-      LexemeAnalyzerUtils.setCharacterAsBuffer(buffer, character, normalizedCharacter);
-      processPrimitiveLexeme(i);
-    }
-  }
 
-  return {
-    lexemes: lexemeAnalyzerStore.lexemes,
-    lexemesByWordLike: lexemeAnalyzerStore.lexemesByWordLike,
-    wordLikeCount: lexemeAnalyzerStore.wordLikeCount,
-    otherCharacterCount: lexemeAnalyzerStore.otherCharacterCount,
-  };
-}
+      if (word.length > 1 || isLetter(word)) {
+        const words = normalizeWord(initial, word).split(" ");
 
-function addPrimitiveLexeme(
-  lexemeAnalyzerStore: LexemeAnalyzerStore,
-  primitiveLexeme: PrimitiveLexemeNominal,
-  normalizedPrimitiveLexeme: NormalizedPrimitiveLexemeNominal,
-  startIndex: number,
-  endIndex: number,
-) {
-  const possiblyNewLexeme = LexemeAnalyzerUtils.createLexeme(
-    primitiveLexeme,
-    normalizedPrimitiveLexeme,
-    startIndex,
-    endIndex,
-  );
-
-  let newLexemes = [possiblyNewLexeme];
-
-  // `createLexeme` expands a contraction into `uncontracted`, such as `do not` for `don't`. This
-  // split gives each word its own lexeme.
-  if (possiblyNewLexeme.uncontracted !== possiblyNewLexeme.normalized) {
-    newLexemes = LexemeAnalyzerUtils.splitUncontractedLexeme(
-      possiblyNewLexeme,
-      startIndex,
-      endIndex,
-    );
-  }
-
-  newLexemes.forEach((newLexeme) => {
-    const isLastSpace = lexemeAnalyzerStore.isLastNLexemesMatch(
-      1,
-      (lexeme) => lexeme.normalized === " ",
-    );
-    const isCurrentPunctuation = PUNCTUATION_CHARACTERS.has(newLexeme.normalized);
-    const isCurrentNewLine = newLexeme.normalized === "\n";
-
-    if ((isLastSpace && isCurrentPunctuation) || (isLastSpace && isCurrentNewLine)) {
-      lexemeAnalyzerStore.deleteLastLexemesUntilMatch((lexeme) => lexeme.normalized === " ");
+        words.forEach((normalized, index) => {
+          if (index > 0) {
+            lexemes.push({ normalized: " ", isWord: false });
+          }
+          lexemes.push({ normalized, isWord: true });
+        });
+        continue;
+      }
     }
 
-    if (canAddLexeme(lexemeAnalyzerStore, newLexeme)) {
-      lexemeAnalyzerStore.addLexeme(newLexeme);
+    const last = lexemes.at(-1)?.normalized;
+
+    if (!last || (character === " " && last === " ")) {
+      continue;
+    }
+    if (last === " " && (character === "\n" || PUNCTUATION_CHARACTERS.has(character))) {
+      lexemes.pop();
+    }
+    if (
+      character === "\n" &&
+      lexemes.at(-1)?.normalized === "\n" &&
+      lexemes.at(-2)?.normalized === "\n"
+    ) {
+      continue;
+    }
+    lexemes.push({ normalized: character, isWord: false });
+  }
+
+  const indexesByWord = new Map<string, number[]>();
+  let wordCount = 0;
+
+  lexemes.forEach(({ normalized, isWord }, index) => {
+    if (isWord) {
+      wordCount++;
+      for (const key of getGroupingWords(normalized)) {
+        const indexes = indexesByWord.get(key) ?? [];
+        indexes.push(index);
+        indexesByWord.set(key, indexes);
+      }
     }
   });
-}
 
-function canAddLexeme(lexemeAnalyzerStore: LexemeAnalyzerStore, lexemeToAdd: Lexeme) {
-  const lastLexeme = lexemeAnalyzerStore.getLexeme(lexemeAnalyzerStore.lastLexemeIndex);
-  const isVeryFirstLexeme = !lastLexeme;
-
-  if (isVeryFirstLexeme) {
-    return lexemeToAdd.type === LexemeType.Word || lexemeToAdd.type === LexemeType.Letter;
-  } else if (
-    lexemeToAdd.normalized === "\n" &&
-    lexemeAnalyzerStore.isLastNLexemesMatch(2, (lexeme) => lexeme.normalized === "\n")
-  ) {
-    return false;
-  } else if (
-    lexemeToAdd.normalized === " " &&
-    lexemeAnalyzerStore.isLastNLexemesMatch(1, (lexeme) => lexeme.normalized === " ")
-  ) {
-    return false;
-  }
-
-  return true;
+  return { lexemes, indexesByWord, wordCount };
 }

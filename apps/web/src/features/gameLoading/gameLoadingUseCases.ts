@@ -1,10 +1,10 @@
-import { CreateTextDto } from "@guessir/game";
+import { CreateTextDto, textSkeletonSchema } from "@guessir/game";
 
 import { Game, LocalGame } from "#src/entities/game/exports.js";
 import { parseTextId } from "#src/entities/textLink/exports.js";
 import { Logger } from "@guessir/logger";
 import { GameApi } from "./port";
-import { loadRemoteGame } from "./loadRemoteGame";
+import { RemoteGame } from "./RemoteGame";
 
 const logger = Logger.root.scope("gameLoading");
 
@@ -46,11 +46,14 @@ export class GameLoadingUseCases {
     try {
       logger.debug("Trying to load text...");
 
-      const remoteGame = await loadRemoteGame(this.deps.api, textId);
+      // A slash or question mark in the page URL's id must stay inside one path segment.
+      const textPath = `texts/${encodeURIComponent(textId)}`;
+      const { api } = this.deps;
+      const skeleton = await api.get(textPath, textSkeletonSchema);
 
-      logger.debug("Text has been loaded", remoteGame.skeleton);
+      logger.debug("Text has been loaded", skeleton);
 
-      return remoteGame;
+      return new RemoteGame({ api, textPath, skeleton });
     } catch (error) {
       logger.error("Failed to load the text", error);
 

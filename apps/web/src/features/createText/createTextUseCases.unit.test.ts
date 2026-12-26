@@ -5,34 +5,61 @@ import { FakeClipboard } from "#tests/utils/fakeClipboard.js";
 import { newManualClock } from "#tests/utils/manualClock.js";
 import { recordTrackedEvents } from "#tests/utils/trackedEvents.js";
 import { CreateTextUseCases, newCreateTextUseCases } from "./createTextUseCases";
-import { getElements } from "./formElements";
+import { requireElement } from "#src/shared/dom.js";
+
+const getElements = (root: HTMLElement) => ({
+  title: requireElement({ root, selector: "#title-input", type: HTMLInputElement }),
+  description: requireElement({
+    root,
+    selector: "#description-input",
+    type: HTMLTextAreaElement,
+  }),
+  text: requireElement({ root, selector: "#text-input", type: HTMLTextAreaElement }),
+  firstLetters: requireElement({
+    root,
+    selector: "#allow-showing-first-letters-checkbox",
+    type: HTMLInputElement,
+  }),
+  submit: requireElement({
+    root,
+    selector: "#generate-url-button",
+    type: HTMLButtonElement,
+  }),
+  error: requireElement({ root, selector: "#generate-url-error", type: HTMLElement }),
+  result: requireElement({
+    root,
+    selector: "#generated-url-container",
+    type: HTMLElement,
+  }),
+  link: requireElement({
+    root,
+    selector: "#generated-url",
+    type: HTMLAnchorElement,
+  }),
+  copy: requireElement({
+    root,
+    selector: "#copy-generated-url-button",
+    type: HTMLButtonElement,
+  }),
+});
 
 let api: FakeApi;
 let clipboard: FakeClipboard;
-let useCases: CreateTextUseCases;
+let root: HTMLElement;
+let elements: ReturnType<typeof getElements>;
 let time: ReturnType<typeof newManualClock>;
 let trackedEvents: ReturnType<typeof recordTrackedEvents>;
 
 const createText = async () => {
-  const {
-    textInputElement,
-    titleInputElement,
-    descriptionInputElement,
-    allowShowingFirstLettersCheckboxElement,
-    generateUrlButtonElement,
-  } = getElements(useCases.getElement());
+  const { text, title, description, firstLetters, submit } = elements;
 
-  textInputElement.value = "Text text";
-  titleInputElement.value = "Test title";
-  descriptionInputElement.value = "Test description";
-  allowShowingFirstLettersCheckboxElement.checked = false;
+  text.value = "Text text";
+  title.value = "Test title";
+  description.value = "Test description";
+  firstLetters.checked = false;
 
-  generateUrlButtonElement.click();
-  await vi.waitFor(() =>
-    expect(getElements(useCases.getElement()).generatedUrlContainerElement.classList).not.toContain(
-      "hide",
-    ),
-  );
+  submit.click();
+  await vi.waitFor(() => expect(elements.result.classList).not.toContain("hide"));
 };
 
 describe(CreateTextUseCases, () => {
@@ -41,23 +68,19 @@ describe(CreateTextUseCases, () => {
     clipboard = new FakeClipboard();
     time = newManualClock();
     trackedEvents = recordTrackedEvents();
-    useCases = newCreateTextUseCases({
+    root = newCreateTextUseCases({
       api,
       origin: "http://localhost:3000",
       clipboard,
       clock: time.clock,
-      maxTitleLength: 2,
-      maxDescriptionLength: 2,
-      maxTextLength: 2,
-    });
+    }).getElement();
+    elements = getElements(root);
   });
 
   it("should create a text when the form is submitted", async () => {
-    const { generatedUrlElement, generatedUrlContainerElement } = getElements(
-      useCases.getElement(),
-    );
+    const { link, result } = elements;
 
-    expect(generatedUrlContainerElement.classList).toContain("hide");
+    expect(result.classList).toContain("hide");
 
     await createText();
 
@@ -75,73 +98,68 @@ describe(CreateTextUseCases, () => {
         ],
       ]),
     );
-    expect(generatedUrlElement.textContent).toBe("http://localhost:3000?textId=text-1");
-    expect(generatedUrlElement.href).toBe("http://localhost:3000/?textId=text-1");
-    expect(generatedUrlContainerElement.classList).not.toContain("hide");
+    expect(link.textContent).toBe("http://localhost:3000?textId=text-1");
+    expect(link.href).toBe("http://localhost:3000/?textId=text-1");
+    expect(result.classList).not.toContain("hide");
     expect(trackedEvents).toEqual([{ name: "text_created" }]);
   });
 
   it("should reset the length counters after a text is created", async () => {
-    const { titleInputElement } = getElements(useCases.getElement());
-    const getTitleLimitText = () =>
-      titleInputElement.parentElement?.querySelector(".limit-text")?.textContent;
+    const { title } = elements;
+    const getTitleLimitText = () => title.parentElement?.querySelector(".limit-text")?.textContent;
 
-    titleInputElement.value = "ab";
-    titleInputElement.dispatchEvent(new Event("input"));
-    expect(getTitleLimitText()).toBe("2/2");
+    title.value = "ab";
+    title.dispatchEvent(new Event("input"));
+    expect(getTitleLimitText()).toBe("2/500");
 
     await createText();
 
-    expect(getTitleLimitText()).toBe("0/2");
+    expect(getTitleLimitText()).toBe("0/500");
   });
 
   it("should render an error if text creation fails", async () => {
-    const { errorElement, generateUrlButtonElement, textInputElement, titleInputElement } =
-      getElements(useCases.getElement());
+    const { error, submit, text, title } = elements;
 
     api.failNextRequest(new Error("Test error"));
 
     // The renderer submits the form only when the title and the text are set.
-    textInputElement.value = "Text text";
-    titleInputElement.value = "Test title";
+    text.value = "Text text";
+    title.value = "Test title";
 
-    expect(errorElement.classList).toContain("hide");
+    expect(error.classList).toContain("hide");
 
-    generateUrlButtonElement.click();
+    submit.click();
 
-    await vi.waitFor(() => expect(errorElement.textContent).toBe("Test error"));
-    expect(errorElement.classList).not.toContain("hide");
+    await vi.waitFor(() => expect(error.textContent).toBe("Test error"));
+    expect(error.classList).not.toContain("hide");
+    expect(title.value).toBe("Test title");
+    expect(text.value).toBe("Text text");
     expect(trackedEvents).toEqual([]);
   });
 
   it("should render a fallback error if text creation fails with something other than an Error", async () => {
-    const { errorElement, generateUrlButtonElement, textInputElement, titleInputElement } =
-      getElements(useCases.getElement());
+    const { error, submit, text, title } = elements;
 
     api.failNextRequest("Test error");
-    textInputElement.value = "Text text";
-    titleInputElement.value = "Test title";
+    text.value = "Text text";
+    title.value = "Test title";
 
-    generateUrlButtonElement.click();
+    submit.click();
 
-    await vi.waitFor(() => expect(errorElement.textContent).toBe("Could not create the text"));
+    await vi.waitFor(() => expect(error.textContent).toBe("Could not create the text"));
   });
 
   it("should disable form while a request is executing", async () => {
-    const { textInputElement, titleInputElement, generateUrlButtonElement } = getElements(
-      useCases.getElement(),
-    );
-    const containerElement = useCases.getElement();
-    const getDisabledElements = () =>
-      containerElement.querySelectorAll("input:disabled, textarea:disabled");
+    const { text, title, submit } = elements;
+    const getDisabledElements = () => root.querySelectorAll("input:disabled, textarea:disabled");
 
     // The renderer submits the form only when the title and the text are set.
-    textInputElement.value = "Text text";
-    titleInputElement.value = "Test title";
+    text.value = "Text text";
+    title.value = "Test title";
 
     expect(getDisabledElements()).toHaveLength(0);
 
-    generateUrlButtonElement.click();
+    submit.click();
 
     // The fake API answers in a later microtask, so the request is still open here.
     expect(getDisabledElements()).toHaveLength(5);
@@ -150,92 +168,79 @@ describe(CreateTextUseCases, () => {
   });
 
   it("should not submit an invalid form", () => {
-    const { generateUrlButtonElement } = getElements(useCases.getElement());
+    const { submit } = elements;
 
-    generateUrlButtonElement.click();
+    submit.click();
 
     expect(api.requests).toEqual([]);
   });
 
   it("should mark empty required fields invalid on submit, for screen readers too", () => {
-    const { textInputElement, titleInputElement, generateUrlButtonElement } = getElements(
-      useCases.getElement(),
-    );
+    const { text, title, submit } = elements;
 
-    expect(titleInputElement.classList).not.toContain("invalid");
-    expect(textInputElement.classList).not.toContain("invalid");
+    expect(title.classList).not.toContain("invalid");
+    expect(text.classList).not.toContain("invalid");
 
-    generateUrlButtonElement.click();
+    submit.click();
 
-    expect(titleInputElement.classList).toContain("invalid");
-    expect(textInputElement.classList).toContain("invalid");
+    expect(title.classList).toContain("invalid");
+    expect(text.classList).toContain("invalid");
 
-    expect(titleInputElement.getAttribute("aria-invalid")).toBe("true");
-    expect(textInputElement.getAttribute("aria-invalid")).toBe("true");
+    expect(title.getAttribute("aria-invalid")).toBe("true");
+    expect(text.getAttribute("aria-invalid")).toBe("true");
 
-    titleInputElement.value = "ab";
-    titleInputElement.dispatchEvent(new Event("input"));
+    title.value = "ab";
+    title.dispatchEvent(new Event("input"));
 
-    expect(titleInputElement.getAttribute("aria-invalid")).toBe("false");
-    expect(textInputElement.getAttribute("aria-invalid")).toBe("true");
+    expect(title.getAttribute("aria-invalid")).toBe("false");
+    expect(text.getAttribute("aria-invalid")).toBe("true");
   });
 
   it("should validate inputs on input", () => {
-    const { textInputElement, titleInputElement } = getElements(useCases.getElement());
+    const { text, title } = elements;
 
-    titleInputElement.dispatchEvent(new Event("input"));
-    textInputElement.dispatchEvent(new Event("input"));
+    title.dispatchEvent(new Event("input"));
+    text.dispatchEvent(new Event("input"));
 
-    expect(titleInputElement.classList).toContain("invalid");
-    expect(textInputElement.classList).toContain("invalid");
+    expect(title.classList).toContain("invalid");
+    expect(text.classList).toContain("invalid");
   });
 
-  it("should limit inputs length", () => {
-    const { textInputElement, titleInputElement, descriptionInputElement } = getElements(
-      useCases.getElement(),
+  it.each([
+    ["title", 500],
+    ["description", 4000],
+    ["text", 4000],
+  ] as const)("should trim and limit %s to %i code points", (name, limit) => {
+    const element = elements[name];
+    const value = "😀".repeat(limit);
+
+    element.value = "  " + value + "x  ";
+    element.dispatchEvent(new Event("input"));
+
+    expect(element.value).toBe(value);
+    expect(element.parentElement?.querySelector(".limit-text")?.textContent).toBe(
+      String(limit) + "/" + limit,
     );
-    const elements = [textInputElement, titleInputElement, descriptionInputElement];
-
-    elements.forEach((element) => {
-      element.value = "  asd  ";
-      element.dispatchEvent(new Event("input"));
-
-      expect(element.parentElement?.querySelector(".limit-text")?.textContent).toBe("2/2");
-    });
-  });
-
-  it("should count and cut inputs in code points, as the server counts them", () => {
-    const { textInputElement, titleInputElement, descriptionInputElement } = getElements(
-      useCases.getElement(),
-    );
-
-    [textInputElement, titleInputElement, descriptionInputElement].forEach((element) => {
-      element.value = "\u{1F600}\u{1F600}\u{1F600}";
-      element.dispatchEvent(new Event("input"));
-
-      expect(element.value).toBe("\u{1F600}\u{1F600}");
-      expect(element.parentElement?.querySelector(".limit-text")?.textContent).toBe("2/2");
-    });
   });
 
   it("should copy a generated URL on click", async () => {
-    const { copyGeneratedUrlButtonElement } = getElements(useCases.getElement());
+    const { copy } = elements;
 
     await createText();
-    copyGeneratedUrlButtonElement.click();
+    copy.click();
 
     expect(clipboard.text).toBe("http://localhost:3000?textId=text-1");
     expect(trackedEvents).toEqual([{ name: "text_created" }, { name: "game_link_copied" }]);
   });
 
   it("should hide the alert that a generated URL was copied 5 seconds after the last copy", async () => {
-    const { copyGeneratedUrlButtonElement } = getElements(useCases.getElement());
-    const alert = () => copyGeneratedUrlButtonElement.querySelector("div")?.textContent;
+    const { copy } = elements;
+    const alert = () => copy.querySelector("div")?.textContent;
 
     await createText();
-    copyGeneratedUrlButtonElement.click();
+    copy.click();
     time.advance(4_000);
-    copyGeneratedUrlButtonElement.click();
+    copy.click();
     time.advance(4_999);
 
     expect(alert()).toBe("(copied)");

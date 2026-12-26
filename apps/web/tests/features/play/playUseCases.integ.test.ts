@@ -91,6 +91,7 @@ describe(PlayUseCases, () => {
 
   it("should increase the score if the user guesses a word", async () => {
     submitGuess("one");
+    expect(getGuessInput().value).toBe("one");
     await settle();
 
     expect(getWordTexts()[0]).toBe("One");
@@ -100,6 +101,7 @@ describe(PlayUseCases, () => {
 
   it("should shake the guess input and keep the score when the user does not guess the word", async () => {
     submitGuess("unknown");
+    expect(getGuessInput().value).toBe("unknown");
     await settle();
 
     expect(getScore()).toBe("0");
@@ -112,38 +114,13 @@ describe(PlayUseCases, () => {
     game.failMove("guess");
 
     submitGuess("one");
+    expect(getGuessInput().value).toBe("one");
     await settle();
 
     expect(getStatus()).toBe("Could not check this guess");
     expect(isGuessInputShaken()).toBe(false);
     expect(getGuessInput().value).toBe("one");
     expect(getScore()).toBe("0");
-  });
-
-  it.each([
-    { outcome: "a miss", word: "unknown", prepareGame: () => undefined },
-    { outcome: "a failure", word: "one", prepareGame: () => game.failMove("guess") },
-  ])(
-    "should keep the guess in the input while it is checked and after $outcome",
-    async ({ word, prepareGame }) => {
-      prepareGame();
-
-      submitGuess(word);
-      // The test checks the input before the server answers. An emptied input would show its
-      // placeholder for as long as the server takes to answer.
-      expect(getGuessInput().value).toBe(word);
-      await settle();
-
-      expect(getGuessInput().value).toBe(word);
-    },
-  );
-
-  it("should empty the input once a guess is found", async () => {
-    submitGuess("one");
-    expect(getGuessInput().value).toBe("one");
-    await settle();
-
-    expect(getGuessInput().value).toBe("");
   });
 
   it.each([

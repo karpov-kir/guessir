@@ -65,6 +65,17 @@ describe(TextGame, () => {
     ]);
   });
 
+  it("should index repeated words after dropping spaces before punctuation and line breaks", () => {
+    const game = new TextGame({ text: "One  , one  \none" });
+
+    expect(game.wordCount).toBe(3);
+    expect(game.guess("one")).toEqual([
+      { index: 0, word: "One" },
+      { index: 3, word: "one" },
+      { index: 5, word: "one" },
+    ]);
+  });
+
   it("should count the words", () => {
     expect(textGame.wordCount).toBe(3);
   });

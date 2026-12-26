@@ -1,26 +1,23 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { FakeApi } from "#tests/utils/fakeApi.js";
-import { newTextSkeleton } from "#tests/utils/textSkeleton.js";
+import { newGameLoadingUseCases } from "./gameLoadingUseCases";
+import type { Game } from "#src/entities/game/exports.js";
 import { RemoteGame } from "./RemoteGame";
 
 const textPath = "texts/text-id";
-const skeleton = newTextSkeleton();
 let api: FakeApi;
-let remoteGame: RemoteGame;
+let remoteGame: Game;
 
 describe(RemoteGame, () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     api = new FakeApi();
     api.storeText(
       { title: "Title", text: "One, one", allowShowingFirstLetters: true, allowShowingText: true },
       "text-id",
     );
-    remoteGame = new RemoteGame({ api, textPath, skeleton });
-  });
-
-  it("should keep the skeleton", () => {
-    expect(remoteGame.skeleton).toBe(skeleton);
+    remoteGame = await newGameLoadingUseCases({ api }).load("?textId=text-id");
+    api.requests.length = 0;
   });
 
   it("should ask the server about a guess", async () => {

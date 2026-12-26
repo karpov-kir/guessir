@@ -12,15 +12,22 @@ describe("GameLoadingUseCases.load", () => {
     api = new FakeApi();
   });
 
-  it("should load the remote text the query string names", async () => {
+  it.each([
+    ["text-id", "text-id"],
+    ["../admin?x#y", "..%2Fadmin%3Fx%23y"],
+  ])("should load and play %s at one encoded text path", async (id, segment) => {
     api.storeText(
       { title: "Title", text: "One", allowShowingFirstLetters: true, allowShowingText: false },
-      "text-id",
+      id,
     );
 
-    const game = await newGameLoadingUseCases({ api }).load("?textId=text-id");
+    const game = await newGameLoadingUseCases({ api }).load("?textId=" + segment);
 
-    expect(api.requests).toEqual([{ method: "GET", path: "texts/text-id" }]);
+    await expect(game.guess("one")).resolves.toEqual([{ index: 0, word: "One" }]);
+    expect(api.requests).toEqual([
+      { method: "GET", path: "texts/" + segment },
+      { method: "POST", path: "texts/" + segment + "/guesses" },
+    ]);
     expect(game).toBeInstanceOf(RemoteGame);
     expect(game.skeleton).toEqual({
       title: "Title",

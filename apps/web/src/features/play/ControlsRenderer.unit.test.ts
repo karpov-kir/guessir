@@ -1,7 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ControlsRenderer, getElements } from "./ControlsRenderer";
+import { ControlsRenderer } from "./ControlsRenderer";
 import { requireElement } from "#src/shared/dom.js";
+
+const getElements = (root: HTMLElement) => ({
+  guessInputElement: requireElement({ root, selector: "#guess-input", type: HTMLInputElement }),
+  guessButtonElement: requireElement({ root, selector: "#guess-button", type: HTMLButtonElement }),
+  statusElement: requireElement({ root, selector: "#guess-status", type: HTMLElement }),
+  showFirstLettersCheckboxElement: requireElement({
+    root,
+    selector: "#show-first-letters-checkbox",
+    type: HTMLInputElement,
+  }),
+  showTextCheckboxElement: requireElement({
+    root,
+    selector: "#show-text-checkbox",
+    type: HTMLInputElement,
+  }),
+});
 
 const typeGuess = (guessInputElement: HTMLInputElement, word: string) => {
   guessInputElement.value = word;
@@ -312,26 +328,15 @@ describe(ControlsRenderer, () => {
     expect(guessButtonElement.disabled).toBe(true);
   });
 
-  it("should animate the guess button on input that does not exist", async () => {
+  it("should stop shaking the guess input when the animation ends", () => {
     const { controlsRenderer } = newControlsRenderer();
     const { guessInputElement } = getElements(controlsRenderer.getElement());
-    const hasShakeAndErrorBefore = guessInputElement.classList.contains("shake-and-error");
 
+    expect(guessInputElement.classList).not.toContain("shake-and-error");
     controlsRenderer.shakeAndError();
-
-    const hasShakeAndErrorAfterTriggered = guessInputElement.classList.contains("shake-and-error");
-    const animationEndDeferred = Promise.withResolvers();
-
-    guessInputElement.addEventListener("animationend", () => {
-      animationEndDeferred.resolve(undefined);
-    });
+    expect(guessInputElement.classList).toContain("shake-and-error");
     guessInputElement.dispatchEvent(new Event("animationend"));
-
-    await animationEndDeferred.promise;
-
-    expect(hasShakeAndErrorBefore).toBe(false);
-    expect(hasShakeAndErrorAfterTriggered).toBe(true);
-    expect(guessInputElement.classList.contains("shake-and-error")).toBe(false);
+    expect(guessInputElement.classList).not.toContain("shake-and-error");
   });
 
   it("should show a status on screen under the guess row and announce it to screen readers", () => {

@@ -1,8 +1,4 @@
-import {
-  analyze,
-  isLexemeOtherCharacter,
-  type LexemeAnalysis,
-} from "#src/shared/lexemeAnalyzer/exports.js";
+import { analyze, type LexemeAnalysis } from "#src/shared/lexemeAnalyzer/exports.js";
 import { RevealedWord, SkeletonLexeme } from "./types.js";
 
 /** Holds the raw text a game is played over, which the game trims and normalizes itself. */
@@ -14,14 +10,14 @@ type TextGameOptions = { text: string };
 export class TextGame {
   public readonly wordCount: number;
   private readonly lexemesByIndex: LexemeAnalysis["lexemes"];
-  private readonly lexemesByWordLike: LexemeAnalysis["lexemesByWordLike"];
+  private readonly indexesByWord: LexemeAnalysis["indexesByWord"];
 
   constructor({ text }: TextGameOptions) {
     const lexemeAnalysis = analyze(text);
 
-    this.wordCount = lexemeAnalysis.wordLikeCount;
+    this.wordCount = lexemeAnalysis.wordCount;
     this.lexemesByIndex = lexemeAnalysis.lexemes;
-    this.lexemesByWordLike = lexemeAnalysis.lexemesByWordLike;
+    this.indexesByWord = lexemeAnalysis.indexesByWord;
   }
 
   /**
@@ -29,8 +25,8 @@ export class TextGame {
    * length.
    */
   public lexemes(): SkeletonLexeme[] {
-    return Array.from(this.lexemesByIndex, ([index, lexeme]) =>
-      isLexemeOtherCharacter(lexeme)
+    return this.lexemesByIndex.map((lexeme, index) =>
+      !lexeme.isWord
         ? { index, character: lexeme.normalized }
         : { index, length: lexeme.normalized.length },
     );
@@ -41,9 +37,9 @@ export class TextGame {
    * array for a miss. The guess is composed (NFC), as the text is.
    */
   public guess(word: string): RevealedWord[] {
-    const lexemes = this.lexemesByWordLike.get(word.normalize("NFC").trim().toLowerCase()) ?? [];
+    const indexes = this.indexesByWord.get(word.normalize("NFC").trim().toLowerCase()) ?? [];
 
-    return Array.from(lexemes, ([index, lexeme]) => ({ index, word: lexeme.normalized }));
+    return indexes.map((index) => ({ index, word: this.lexemesByIndex[index].normalized }));
   }
 
   /**
@@ -51,9 +47,9 @@ export class TextGame {
    * not a word.
    */
   public reveal(index: number): RevealedWord | undefined {
-    const lexeme = this.lexemesByIndex.get(index);
+    const lexeme = this.lexemesByIndex[index];
 
-    if (!lexeme || isLexemeOtherCharacter(lexeme)) {
+    if (!lexeme?.isWord) {
       return undefined;
     }
 
@@ -67,8 +63,8 @@ export class TextGame {
 
   /** Returns every word of the text with its index, so it gives away the whole answer. */
   public words(): RevealedWord[] {
-    return Array.from(this.lexemesByIndex)
-      .filter(([, lexeme]) => !isLexemeOtherCharacter(lexeme))
-      .map(([index, lexeme]) => ({ index, word: lexeme.normalized }));
+    return this.lexemesByIndex.flatMap(({ isWord, normalized }, index) =>
+      isWord ? [{ index, word: normalized }] : [],
+    );
   }
 }
