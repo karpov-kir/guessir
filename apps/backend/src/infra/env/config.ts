@@ -101,32 +101,20 @@ export function parseConfig(env: Readonly<Record<string, string | undefined>>): 
     throw new Error(`The environment is invalid:\n${z.prettifyError(parsed.error)}`);
   }
 
-  const {
-    ENV,
-    HOST,
-    PORT,
-    DATABASE_HOST,
-    DATABASE_PORT,
-    DATABASE_USER,
-    DATABASE_PASSWORD_FILE,
-    DATABASE_NAME,
-    LOG_FORMAT,
-    LOG_LEVEL,
-    CORS_ORIGINS,
-  } = parsed.data;
+  const settings = parsed.data;
 
   return {
-    environment: ENV,
-    host: HOST,
-    port: PORT,
+    environment: settings.ENV,
+    host: settings.HOST,
+    port: settings.PORT,
     db: {
-      host: DATABASE_HOST,
-      port: DATABASE_PORT,
-      username: DATABASE_USER,
-      passwordFile: DATABASE_PASSWORD_FILE,
-      database: DATABASE_NAME,
+      host: settings.DATABASE_HOST,
+      port: settings.DATABASE_PORT,
+      username: settings.DATABASE_USER,
+      passwordFile: settings.DATABASE_PASSWORD_FILE,
+      database: settings.DATABASE_NAME,
     },
-    log: { format: LOG_FORMAT, level: logLevels[LOG_LEVEL] },
-    corsOrigins: CORS_ORIGINS,
+    log: { format: settings.LOG_FORMAT, level: logLevels[settings.LOG_LEVEL] },
+    corsOrigins: settings.CORS_ORIGINS,
   };
 }

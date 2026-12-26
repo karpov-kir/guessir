@@ -1,10 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, inject, it } from "vitest";
 
 import { collectLogs, silentSink } from "@guessir/logger/testing";
 import { newTestDatabase, TestDatabase } from "#tests/utils/postgres.js";
 import { steppingClock } from "#tests/utils/steppingClock.js";
 import { testConfig } from "#tests/utils/testConfig.js";
-import { unreachableDbConfig } from "#tests/utils/unreachableDbConfig.js";
 import { LogLevel, type LogSink } from "@guessir/logger";
 import { compose as composeServer, ServerHandle } from "#src/entrypoints/server/compose.js";
 import { compose } from "#src/entrypoints/migrate/compose.js";
@@ -12,7 +11,6 @@ import { compose } from "#src/entrypoints/migrate/compose.js";
 describe("the migrate step", () => {
   let postgres: TestDatabase | undefined;
   let server: ServerHandle | undefined;
-  let unreachable: ReturnType<typeof unreachableDbConfig> | undefined;
 
   const serverOver = (settings: TestDatabase["settings"], logSink: LogSink = silentSink) =>
     composeServer({ config: testConfig(settings), logSink });
@@ -39,10 +37,8 @@ describe("the migrate step", () => {
   afterEach(async () => {
     await server?.stop();
     await postgres?.drop();
-    unreachable?.remove();
     server = undefined;
     postgres = undefined;
-    unreachable = undefined;
   });
 
   it("should migrate a new database, so the server, which refused it, then starts", async () => {
@@ -143,8 +139,7 @@ describe("the migrate step", () => {
   }, 120_000);
 
   it("should throw once the database has not answered for the startup wait", async () => {
-    unreachable = unreachableDbConfig();
-    const { config } = unreachable;
+    const config = testConfig({ ...inject("postgres"), host: "127.0.0.1", port: 1 });
 
     await expect(
       compose({ config, clock: steppingClock(), logSink: silentSink }).run(),

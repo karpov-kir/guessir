@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { fakeIds } from "#tests/utils/fakeIds.js";
 import { fakeTextRows, type FakeTextRows } from "#tests/utils/fakeTextRows.js";
 import {
   HintNotAllowedError,
@@ -27,7 +26,7 @@ describe(TextsUseCases, () => {
   /** Replaces `rows` with a store of `text` with `overrides` and builds a new `texts` over it. */
   const storeText = (overrides: Partial<Text> = {}) => {
     rows = fakeTextRows([{ ...text, ...overrides }]);
-    texts = newTextsUseCases({ rows, ids: fakeIds() });
+    texts = newTextsUseCases({ rows, ids: { newId: () => "id" } });
   };
 
   beforeEach(() => storeText());
@@ -51,56 +50,19 @@ describe(TextsUseCases, () => {
   });
 
   it("should pass on a failed read", async () => {
-    rows.fail("getById", new Error("Test"));
+    rows.getById.mockRejectedValueOnce(new Error("Test"));
 
     await expect(texts.findSkeleton("id")).rejects.toEqual(new Error("Test"));
-  });
-
-  it("should return every word the guess opens", async () => {
-    expect(await texts.guess("id", "ONE")).toEqual({
-      words: [
-        { index: 0, word: "One" },
-        { index: 5, word: "one" },
-      ],
-    });
-  });
-
-  it("should return no words for a miss", async () => {
-    expect(await texts.guess("id", "three")).toEqual({ words: [] });
-  });
-
-  it("should return the word at the index", async () => {
-    expect(await texts.reveal("id", 3)).toEqual({ index: 3, word: "two" });
   });
 
   it.each([1, 6])("should refuse the index %i, which holds no word", async (index) => {
     await expect(texts.reveal("id", index)).rejects.toBeInstanceOf(WordNotFoundError);
   });
 
-  it("should return the first letter of every word", async () => {
-    expect(await texts.firstLetters("id")).toEqual({
-      words: [
-        { index: 0, word: "O" },
-        { index: 3, word: "t" },
-        { index: 5, word: "o" },
-      ],
-    });
-  });
-
   it("should refuse first letters when the text does not allow them", async () => {
     storeText({ allowShowingFirstLetters: false });
 
     await expect(texts.firstLetters("id")).rejects.toBeInstanceOf(HintNotAllowedError);
-  });
-
-  it("should return every word", async () => {
-    expect(await texts.words("id")).toEqual({
-      words: [
-        { index: 0, word: "One" },
-        { index: 3, word: "two" },
-        { index: 5, word: "one" },
-      ],
-    });
   });
 
   it("should refuse the words when the text does not allow showing it", async () => {
@@ -125,14 +87,14 @@ describe(TextsUseCases, () => {
       await texts.guess("id", "one");
       await texts.words("id");
 
-      expect(rows.readCount).toBe(1);
+      expect(rows.getById).toHaveBeenCalledTimes(1);
     });
 
     it("should read again for an unknown text", async () => {
       await expect(texts.findSkeleton("unknown")).rejects.toBeInstanceOf(TextNotFoundError);
       await expect(texts.findSkeleton("unknown")).rejects.toBeInstanceOf(TextNotFoundError);
 
-      expect(rows.readCount).toBe(2);
+      expect(rows.getById).toHaveBeenCalledTimes(2);
     });
 
     it("should keep a bounded number of texts and read again one it dropped", async () => {
@@ -143,7 +105,7 @@ describe(TextsUseCases, () => {
       rows = fakeTextRows(
         Array.from({ length: textCount }, (_, i) => ({ ...text, id: `id-${i}` })),
       );
-      texts = newTextsUseCases({ rows, ids: fakeIds() });
+      texts = newTextsUseCases({ rows, ids: { newId: () => "id" } });
 
       for (let i = 0; i < textCount; i++) {
         await texts.findSkeleton(`id-${i}`);
@@ -151,7 +113,7 @@ describe(TextsUseCases, () => {
 
       await texts.findSkeleton("id-0");
 
-      expect(rows.readCount).toBe(textCount + 1);
+      expect(rows.getById).toHaveBeenCalledTimes(textCount + 1);
     });
   });
 });

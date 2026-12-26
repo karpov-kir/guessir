@@ -11,7 +11,7 @@ import { LruCache } from "#src/shared/LruCache.js";
 import type { Text, TextRows } from "./port.js";
 import { HintNotAllowedError, NewText, TextNotFoundError, WordNotFoundError } from "./types.js";
 
-export type TextsUseCasesOptions = {
+type TextsUseCasesOptions = {
   /** Holds the stored texts. */
   rows: TextRows;
   /** Makes the id of a new text. */

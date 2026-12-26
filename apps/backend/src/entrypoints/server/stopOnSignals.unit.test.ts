@@ -18,42 +18,26 @@ const newProcess = () => {
   return { events, exitCodes, signalled };
 };
 
-/** Returns a server that counts its stops and whose stop returns the promise from `stopping`. */
-const newServer = (stopping: () => Promise<void> = () => Promise.resolve()) => {
-  let stopCount = 0;
-
-  return {
-    stop: () => {
-      stopCount += 1;
-
-      return stopping();
-    },
-    get stopCount() {
-      return stopCount;
-    },
-  };
-};
-
 describe(stopOnSignals, () => {
   it.each(["SIGTERM", "SIGINT"] as const)(
     "should stop the server on %s and exit with 0",
     async (signal) => {
       const { events, exitCodes, signalled } = newProcess();
-      const server = newServer();
+      const stop = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
 
-      stopOnSignals({ stop: server.stop, process: signalled });
+      stopOnSignals({ stop, process: signalled });
       events.emit(signal);
 
       await vi.waitFor(() => expect(exitCodes).toEqual([0]));
-      expect(server.stopCount).toBe(1);
+      expect(stop).toHaveBeenCalledTimes(1);
     },
   );
 
   it("should exit with 1 when the server fails to stop", async () => {
     const { events, exitCodes, signalled } = newProcess();
-    const server = newServer(() => Promise.reject(new Error("Test")));
+    const stop = vi.fn<() => Promise<void>>().mockRejectedValue(new Error("Test"));
 
-    stopOnSignals({ stop: server.stop, process: signalled });
+    stopOnSignals({ stop, process: signalled });
     events.emit("SIGTERM");
 
     await vi.waitFor(() => expect(exitCodes).toEqual([1]));
@@ -62,14 +46,14 @@ describe(stopOnSignals, () => {
   it("should stop the server once when a second signal arrives while it stops", async () => {
     const { events, exitCodes, signalled } = newProcess();
     const stopped = Promise.withResolvers<void>();
-    const server = newServer(() => stopped.promise);
+    const stop = vi.fn<() => Promise<void>>().mockReturnValue(stopped.promise);
 
-    stopOnSignals({ stop: server.stop, process: signalled });
+    stopOnSignals({ stop, process: signalled });
     events.emit("SIGTERM");
     events.emit("SIGINT");
     stopped.resolve();
 
     await vi.waitFor(() => expect(exitCodes).toEqual([0]));
-    expect(server.stopCount).toBe(1);
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 });

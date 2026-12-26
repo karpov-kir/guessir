@@ -11,7 +11,6 @@ import { LogFormat, newLogSink } from "#src/infra/logger/exports.js";
 import { systemClock } from "#src/infra/systemClock.js";
 import { systemIds } from "#src/infra/systemIds.js";
 import type { Clock } from "#src/shared/Clock.js";
-import type { IdGenerator } from "#src/shared/IdGenerator.js";
 import { Logger, LogLevel, type LogSink } from "@guessir/logger";
 import { pingEveryMs, waitForDbAtStart, watchDb } from "#src/shared/dbWatch.js";
 import { errorText } from "#src/shared/errorText.js";
@@ -34,7 +33,6 @@ export type ServerOverrides = {
   /** Stands in for the config the environment holds. */
   config?: Config;
   clock?: Clock;
-  ids?: IdGenerator;
   /** Runs once the database has been lost for good. By default it exits the process with 1. */
   onDbLost?: (error: unknown) => void;
   /**
@@ -53,31 +51,6 @@ export type ServerHandle = {
   /** Answers one request in process, the way a request on the socket is answered. */
   handle(request: InjectOptions): Promise<LightMyRequestResponse>;
 };
-
-/** Watches the database in the background and calls `onDbLost` once it is lost for good. */
-function watchUntilLost({
-  dbPing,
-  clock,
-  signal,
-  onDbLost,
-}: {
-  dbPing: DbPing;
-  clock: Clock;
-  signal: AbortSignal;
-  onDbLost: (error: unknown) => void;
-}) {
-  void watchDb({
-    ping: dbPing.ping,
-    clock,
-    limitMs: lostAfterMs,
-    intervalMs: pingEveryMs,
-    signal,
-  }).then((error) => {
-    if (error !== undefined) {
-      onDbLost(error);
-    }
-  });
-}
 
 const exitOnDbLost = (error: unknown) => {
   logger.error(`DB has been unreachable for ${lostAfterMs}ms: ${errorText(error)}`);
@@ -125,7 +98,7 @@ export async function compose(overrides: ServerOverrides = {}): Promise<ServerHa
       textRows = newTextStore({ db });
     }
 
-    const texts = newTextsUseCases({ rows: textRows, ids: overrides.ids ?? systemIds });
+    const texts = newTextsUseCases({ rows: textRows, ids: systemIds });
 
     @Module({
       controllers: [HealthController, TextsController],
@@ -145,7 +118,17 @@ export async function compose(overrides: ServerOverrides = {}): Promise<ServerHa
 
         // A stop that came while the server began to listen leaves the database unwatched
         if (dbPing && !watch.signal.aborted) {
-          watchUntilLost({ dbPing, clock, signal: watch.signal, onDbLost });
+          void watchDb({
+            ping: dbPing.ping,
+            clock,
+            limitMs: lostAfterMs,
+            intervalMs: pingEveryMs,
+            signal: watch.signal,
+          }).then((error) => {
+            if (error !== undefined) {
+              onDbLost(error);
+            }
+          });
         }
       },
       async stop() {

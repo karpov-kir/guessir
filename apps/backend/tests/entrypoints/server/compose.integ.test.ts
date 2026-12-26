@@ -100,23 +100,29 @@ describe("the texts API over HTTP", () => {
     expect(response.headers["access-control-allow-origin"]).toBeUndefined();
   });
 
-  it("should answer and log a failed query without the text it carried", async () => {
-    textRows.failOnce(
-      "insert",
-      new QueryError({ message: "value too long", query: 'INSERT INTO "texts"' }),
-    );
+  const query = 'INSERT INTO "texts"("title", "text") VALUES ($1, $2)';
+  const otherError = new Error("not a query");
 
-    const response = await request("POST", "/texts", {
-      title: "Title",
-      text: "One two",
-      allowShowingFirstLetters: true,
-      allowShowingText: true,
-    });
+  it.each([
+    {
+      failure: "a failed query",
+      error: new QueryError({ message: "SQLSTATE 22001", query, code: "22001" }),
+      logged: `Query failed: QueryError: SQLSTATE 22001; ${query}; code 22001`,
+    },
+    { failure: "an ordinary error", error: otherError, logged: otherError },
+  ])("should answer 500 and log $failure without the submitted text", async ({ error, logged }) => {
+    textRows.insert.mockRejectedValueOnce(error);
+    const start = logs.lines().length;
+
+    const response = await request("POST", "/texts", { title: "Title", text: "One two" });
+    const lines = logs.lines().slice(start);
 
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({ statusCode: 500, message: "Internal server error" });
-    expect(logs.lines(LogLevel.Error)).not.toEqual([]);
-    expect(JSON.stringify(logs.lines())).not.toContain("One two");
+    expect(lines.filter(({ level }) => level === LogLevel.Error)).toEqual([
+      { kind: "line", level: LogLevel.Error, scope: ["ExceptionsHandler"], args: [logged] },
+    ]);
+    expect(JSON.stringify(lines)).not.toContain("One two");
   });
 
   it("should log the config and each request through the sink it was given", async () => {
@@ -153,6 +159,7 @@ describe("the texts API over HTTP", () => {
   it("should play a text through the routes the web client calls", async () => {
     const skeleton = await request("GET", "/texts/text-id");
     const guess = await request("POST", "/texts/text-id/guesses", { word: "one" });
+    const miss = await request("POST", "/texts/text-id/guesses", { word: "three" });
     const reveal = await request("POST", "/texts/text-id/reveals", { index: 2 });
     const firstLetters = await request("GET", "/texts/text-id/first-letters");
     const words = await request("GET", "/texts/text-id/words");
@@ -167,11 +174,13 @@ describe("the texts API over HTTP", () => {
     expect(skeleton.body).not.toMatch(/one|two/i);
     expect([
       guess.statusCode,
+      miss.statusCode,
       reveal.statusCode,
       firstLetters.statusCode,
       words.statusCode,
-    ]).toEqual([200, 200, 200, 200]);
+    ]).toEqual([200, 200, 200, 200, 200]);
     expect(guess.json()).toEqual({ words: [{ index: 0, word: "One" }] });
+    expect(miss.json()).toEqual({ words: [] });
     expect(reveal.json()).toEqual({ index: 2, word: "two" });
     expect(firstLetters.json()).toEqual({
       words: [
