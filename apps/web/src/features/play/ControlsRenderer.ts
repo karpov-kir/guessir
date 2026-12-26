@@ -115,13 +115,6 @@ export class ControlsRenderer {
     this.guessInput.classList.add("shake-and-error");
     // The shake is visual only, so a screen reader hears the miss from this live region
     this.announce("No new words for this guess");
-
-    const removeAnimationClass = () => {
-      this.guessInput.removeEventListener("animationend", removeAnimationClass);
-      this.guessInput.classList.remove("shake-and-error");
-    };
-
-    this.guessInput.addEventListener("animationend", removeAnimationClass);
   }
 
   private initElement(allowShowingText?: boolean, allowShowingFirstLetters?: boolean) {
@@ -151,6 +144,9 @@ export class ControlsRenderer {
       this.showFirstLetters.parentElement?.classList.add("hide");
     }
 
+    this.guessInput.addEventListener("animationend", () => {
+      this.guessInput.classList.remove("shake-and-error");
+    });
     this.attachGuessHandler();
     this.attachShowFirstLettersHandler();
     this.attachShowTextHandler();
@@ -182,7 +178,7 @@ export class ControlsRenderer {
 
       // The word stays in the input while the server checks it: an emptied input would flash its
       // placeholder
-      this.statusesByCheckedWord.set(word, this.status.textContent ?? "");
+      this.statusesByCheckedWord.set(word, this.status.textContent);
       this.renderGuessButton();
       this.guessInput.focus();
       this.deps.onGuess(word);

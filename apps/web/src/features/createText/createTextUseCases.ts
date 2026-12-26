@@ -28,7 +28,7 @@ const copiedAlertMs = 5_000;
 function newField(
   control: HTMLInputElement | HTMLTextAreaElement,
   label: string,
-  hint: string,
+  hint: "required" | "optional",
   limit: number,
 ) {
   const counter = newElement("div", { class: "limit-text" }, `0/${limit}`);
@@ -44,7 +44,18 @@ function newField(
     newElement("div", { class: "field-control" }, control, counter),
   );
 
-  return { element, control, counter, limit };
+  function validate() {
+    const length = Array.from(control.value.trim()).length;
+    const isInvalid = length > limit || (length === 0 && hint === "required");
+
+    counter.textContent = `${length}/${limit}`;
+    control.classList.toggle("invalid", isInvalid);
+    control.setAttribute("aria-invalid", String(isInvalid));
+    return !isInvalid;
+  }
+
+  control.addEventListener("input", validate);
+  return { element, control, counter, limit, validate };
 }
 
 /** Shows the form that stores a new text and gives its link. */
@@ -142,10 +153,10 @@ export class CreateTextUseCases {
     );
 
     for (const { control } of this.fields) {
-      control.addEventListener("input", () => this.handleInputsChange(control));
+      control.addEventListener("input", () => this.handleInputsChange());
     }
     for (const checkbox of this.checkboxes) {
-      onChangeAndEnter(checkbox, () => this.handleInputsChange(checkbox), { toggleChecked: true });
+      onChangeAndEnter(checkbox, () => this.handleInputsChange(), { toggleChecked: true });
     }
     this.attachGenerateUrlHandler();
     this.attachCopyGeneratedUrlHandler();
@@ -164,28 +175,6 @@ export class CreateTextUseCases {
       allowShowingFirstLetters: this.firstLetters.checked,
       allowShowingText: this.showText.checked,
     };
-  }
-
-  /** Marks only the edited field until the author submits the form. */
-  private validateForm(edited?: HTMLElement) {
-    let isValid = true;
-
-    for (const field of this.fields) {
-      const { control, limit, counter } = field;
-      const length = Array.from(control.value.trim()).length;
-      const isInvalid = length > limit || (length === 0 && field !== this.description);
-
-      counter.textContent = `${length}/${limit}`;
-      if (!edited || edited === control) {
-        control.classList.toggle("invalid", isInvalid);
-        control.setAttribute("aria-invalid", String(isInvalid));
-      }
-      if (isInvalid) {
-        isValid = false;
-      }
-    }
-
-    return isValid;
   }
 
   private blockForm(isBlocked: boolean) {
@@ -208,18 +197,17 @@ export class CreateTextUseCases {
     }
   }
 
-  private handleInputsChange(inputElement: HTMLElement) {
+  private handleInputsChange() {
     this.error.classList.add("hide");
     this.result.classList.add("hide");
 
     this.copiedAlert?.remove();
     this.copiedAlert = undefined;
-    this.validateForm(inputElement);
   }
 
   private attachGenerateUrlHandler() {
     this.submit.addEventListener("click", () => {
-      if (!this.validateForm()) {
+      if (this.fields.map((field) => field.validate()).includes(false)) {
         return;
       }
 
@@ -279,9 +267,7 @@ export class CreateTextUseCases {
       }
       this.copy.appendChild(alert);
 
-      cancelAlertTimer = this.deps.clock.schedule(() => {
-        alert.remove();
-      }, copiedAlertMs);
+      cancelAlertTimer = this.deps.clock.schedule(() => alert.remove(), copiedAlertMs);
     };
 
     this.copy.addEventListener("click", () => void copyLink());

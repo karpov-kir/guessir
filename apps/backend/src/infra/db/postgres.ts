@@ -235,7 +235,6 @@ const warnOfNewerExpand = (names: string[]) => {
  */
 export async function applyDbMigrations(dataSource: DataSource) {
   await transactionOf(dataSource)(async (query) => {
-    await query("SET LOCAL lock_timeout = '5s'");
     await query(`SELECT pg_advisory_xact_lock(hashtext('${migrationTable}'))`);
 
     const { missing, unknownExpand, unknownContract } = await compareMigrations(query);

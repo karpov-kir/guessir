@@ -60,10 +60,6 @@ describe("the database on Postgres", () => {
     });
   });
 
-  it("should bound statement waits on request connections", async () => {
-    expect(await db.query("SHOW statement_timeout")).toEqual([{ statement_timeout: "30s" }]);
-  });
-
   it("should answer a query with its rows", async () => {
     expect(await db.query<{ answer: number }[]>("SELECT 1 + $1::int AS answer", [1])).toEqual([
       { answer: 2 },

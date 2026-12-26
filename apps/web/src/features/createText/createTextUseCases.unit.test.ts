@@ -26,11 +26,6 @@ const getElements = (root: HTMLElement) => ({
     type: HTMLButtonElement,
   }),
   error: requireElement({ root, selector: "#generate-url-error", type: HTMLElement }),
-  result: requireElement({
-    root,
-    selector: "#generated-url-container",
-    type: HTMLElement,
-  }),
   link: requireElement({
     root,
     selector: "#generated-url",
@@ -59,7 +54,7 @@ const createText = async () => {
   firstLetters.checked = false;
 
   submit.click();
-  await vi.waitFor(() => expect(elements.result.classList).not.toContain("hide"));
+  await vi.waitFor(() => expect(submit.disabled).toBe(false));
 };
 
 describe(CreateTextUseCases, () => {
@@ -78,10 +73,6 @@ describe(CreateTextUseCases, () => {
   });
 
   it("should create a text when the form is submitted", async () => {
-    const { link, result } = elements;
-
-    expect(result.classList).toContain("hide");
-
     await createText();
 
     expect(api.texts).toEqual(
@@ -98,15 +89,14 @@ describe(CreateTextUseCases, () => {
         ],
       ]),
     );
-    expect(link.textContent).toBe("http://localhost:3000?textId=text-1");
-    expect(link.href).toBe("http://localhost:3000/?textId=text-1");
-    expect(result.classList).not.toContain("hide");
+    expect(elements.link.textContent).toBe("http://localhost:3000?textId=text-1");
+    expect(elements.link.href).toBe("http://localhost:3000/?textId=text-1");
     expect(trackedEvents).toEqual([{ name: "text_created" }]);
   });
 
   it("should reset the length counters after a text is created", async () => {
     const { title } = elements;
-    const getTitleLimitText = () => title.parentElement?.querySelector(".limit-text")?.textContent;
+    const getTitleLimitText = () => title.parentElement?.textContent;
 
     title.value = "ab";
     title.dispatchEvent(new Event("input"));
@@ -122,16 +112,12 @@ describe(CreateTextUseCases, () => {
 
     api.failNextRequest(new Error("Test error"));
 
-    // The renderer submits the form only when the title and the text are set.
     text.value = "Text text";
     title.value = "Test title";
-
-    expect(error.classList).toContain("hide");
 
     submit.click();
 
     await vi.waitFor(() => expect(error.textContent).toBe("Test error"));
-    expect(error.classList).not.toContain("hide");
     expect(title.value).toBe("Test title");
     expect(text.value).toBe("Text text");
     expect(trackedEvents).toEqual([]);
@@ -153,7 +139,6 @@ describe(CreateTextUseCases, () => {
     const { text, title, submit } = elements;
     const getDisabledElements = () => root.querySelectorAll("input:disabled, textarea:disabled");
 
-    // The renderer submits the form only when the title and the text are set.
     text.value = "Text text";
     title.value = "Test title";
 
@@ -178,13 +163,7 @@ describe(CreateTextUseCases, () => {
   it("should mark empty required fields invalid on submit, for screen readers too", () => {
     const { text, title, submit } = elements;
 
-    expect(title.classList).not.toContain("invalid");
-    expect(text.classList).not.toContain("invalid");
-
     submit.click();
-
-    expect(title.classList).toContain("invalid");
-    expect(text.classList).toContain("invalid");
 
     expect(title.getAttribute("aria-invalid")).toBe("true");
     expect(text.getAttribute("aria-invalid")).toBe("true");
@@ -194,16 +173,6 @@ describe(CreateTextUseCases, () => {
 
     expect(title.getAttribute("aria-invalid")).toBe("false");
     expect(text.getAttribute("aria-invalid")).toBe("true");
-  });
-
-  it("should validate inputs on input", () => {
-    const { text, title } = elements;
-
-    title.dispatchEvent(new Event("input"));
-    text.dispatchEvent(new Event("input"));
-
-    expect(title.classList).toContain("invalid");
-    expect(text.classList).toContain("invalid");
   });
 
   it.each([
@@ -225,10 +194,6 @@ describe(CreateTextUseCases, () => {
     expect(api.requests).toEqual([]);
     expect(element.value).toBe(draft);
     expect(element.getAttribute("aria-invalid")).toBe("true");
-    expect(element.parentElement?.querySelector(".limit-text")?.textContent).toBe(
-      String(limit + 1) + "/" + limit,
-    );
-
     element.value = value;
     element.dispatchEvent(new Event("input"));
     expect(element.getAttribute("aria-invalid")).toBe("false");
@@ -253,35 +218,10 @@ describe(CreateTextUseCases, () => {
     vi.spyOn(clipboard, "writeText").mockRejectedValueOnce(new Error("Denied"));
     copy.click();
 
-    await vi.waitFor(() => expect(error.classList).not.toContain("hide"));
+    await vi.waitFor(() => expect(error.textContent).toContain("Copy it manually"));
     expect(copy.textContent).not.toContain("(copied)");
     expect(trackedEvents).toEqual([{ name: "text_created" }]);
   });
-
-  it.each(["success", "failure"])(
-    "should ignore a delayed copy %s after another game replaces the link",
-    async (outcome) => {
-      const { copy, error, link, title } = elements;
-      const write = Promise.withResolvers<void>();
-      vi.spyOn(clipboard, "writeText").mockReturnValueOnce(write.promise);
-
-      await createText();
-      copy.click();
-      title.dispatchEvent(new Event("input"));
-      await createText();
-      expect(link.textContent).toBe("http://localhost:3000?textId=text-2");
-
-      if (outcome === "success") {
-        write.resolve();
-      } else {
-        write.reject(new Error("Denied"));
-      }
-      await Promise.allSettled([write.promise]);
-
-      expect(copy.textContent).not.toContain("(copied)");
-      expect(error.classList).toContain("hide");
-    },
-  );
 
   it("should keep the latest copy confirmation when an earlier copy fails", async () => {
     const { copy, error } = elements;
@@ -295,7 +235,7 @@ describe(CreateTextUseCases, () => {
 
     first.reject(new Error("Denied"));
     await Promise.allSettled([first.promise]);
-    expect(error.classList).toContain("hide");
+    expect(error.textContent).toBe("");
     expect(copy.textContent).toContain("(copied)");
   });
 

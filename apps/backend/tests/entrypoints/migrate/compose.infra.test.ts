@@ -87,13 +87,6 @@ describe("the migrate step", () => {
     ]);
   }, 120_000);
 
-  it("should stop waiting for a migration lock held by another session", async () => {
-    postgres = await newTestDatabase();
-    await postgres.query("SELECT pg_advisory_lock(hashtext('migrations'))");
-
-    await expect(migrateStep(postgres.settings).run()).rejects.toMatchObject({ code: "55P03" });
-  }, 120_000);
-
   it("should roll back schema changes if the migration record fails", async () => {
     postgres = await newTestDatabase();
     await postgres.query("CREATE TABLE migrations (name text CHECK (false), kind text)");

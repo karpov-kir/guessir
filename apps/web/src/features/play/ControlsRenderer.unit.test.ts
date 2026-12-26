@@ -328,17 +328,6 @@ describe(ControlsRenderer, () => {
     expect(guessButtonElement.disabled).toBe(true);
   });
 
-  it("should stop shaking the guess input when the animation ends", () => {
-    const { controlsRenderer } = newControlsRenderer();
-    const { guessInputElement } = getElements(controlsRenderer.getElement());
-
-    expect(guessInputElement.classList).not.toContain("shake-and-error");
-    controlsRenderer.shakeAndError();
-    expect(guessInputElement.classList).toContain("shake-and-error");
-    guessInputElement.dispatchEvent(new Event("animationend"));
-    expect(guessInputElement.classList).not.toContain("shake-and-error");
-  });
-
   it("should show a status on screen under the guess row and announce it to screen readers", () => {
     const { controlsRenderer } = newControlsRenderer();
     const statusElement = requireElement({

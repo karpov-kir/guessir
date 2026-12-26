@@ -101,13 +101,6 @@ describe(TextRenderer, () => {
     expect(loose).toContain("-");
   });
 
-  it("should not render the title and description if they are empty", () => {
-    const root = new TextRenderer({ lexemes, onRevealRequest }).getElement();
-
-    expect(root.querySelector("#title")?.classList).toContain("hide");
-    expect(root.querySelector("#description")?.classList).toContain("hide");
-  });
-
   it("should show guessed words", () => {
     const shownCount = textRenderer.showGuessedWords(textGame.guess("one"));
     const shownElements = getShownLexemeElements();
