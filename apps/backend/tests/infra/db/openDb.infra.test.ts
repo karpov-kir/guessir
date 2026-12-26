@@ -60,6 +60,10 @@ describe("the database on Postgres", () => {
     });
   });
 
+  it("should bound statement waits on request connections", async () => {
+    expect(await db.query("SHOW statement_timeout")).toEqual([{ statement_timeout: "30s" }]);
+  });
+
   it("should answer a query with its rows", async () => {
     expect(await db.query<{ answer: number }[]>("SELECT 1 + $1::int AS answer", [1])).toEqual([
       { answer: 2 },
@@ -100,7 +104,7 @@ describe("the database on Postgres", () => {
     expect(error).toMatchObject({ code: "22P02" });
     expect(String(error)).not.toContain(hiddenTitle);
     expect(JSON.stringify(logs.lines())).not.toContain(hiddenTitle);
-    expect(logs.lines(LogLevel.Error)).not.toEqual([]);
+    expect(logs.lines(LogLevel.Error)).toEqual([]);
   });
 
   it("should answer a ping while the database is up", async () => {

@@ -78,12 +78,35 @@ describe("the migrate step", () => {
     const step = migrateStep(postgres.settings);
 
     await Promise.all([step.run(), step.run()]);
+    await postgres.query("UPDATE migrations SET name = split_part(name, '.', 1) || '.js'");
     await step.run();
 
     expect(await migrationRows(postgres)).toEqual([
       { name: "2022-03-23-initial", kind: "expand" },
       { name: "2026-11-14-blank-texts", kind: "expand" },
     ]);
+  }, 120_000);
+
+  it("should stop waiting for a migration lock held by another session", async () => {
+    postgres = await newTestDatabase();
+    await postgres.query("SELECT pg_advisory_lock(hashtext('migrations'))");
+
+    await expect(migrateStep(postgres.settings).run()).rejects.toMatchObject({ code: "55P03" });
+  }, 120_000);
+
+  it("should roll back schema changes if the migration record fails", async () => {
+    postgres = await newTestDatabase();
+    await postgres.query("CREATE TABLE migrations (name text CHECK (false), kind text)");
+    const step = migrateStep(postgres.settings);
+
+    await expect(step.run()).rejects.toMatchObject({ code: "23514" });
+    expect(await postgres.query("SELECT to_regclass('texts') AS table_name")).toEqual([
+      { table_name: null },
+    ]);
+
+    await postgres.query("DROP TABLE migrations");
+    await step.run();
+    expect(await migrationRows(postgres)).toHaveLength(2);
   }, 120_000);
 
   it.each(["contract", null])(
@@ -139,10 +162,12 @@ describe("the migrate step", () => {
   }, 120_000);
 
   it("should throw once the database has not answered for the startup wait", async () => {
+    const logs = collectLogs();
     const config = testConfig({ ...inject("postgres"), host: "127.0.0.1", port: 1 });
 
     await expect(
-      compose({ config, clock: steppingClock(), logSink: silentSink }).run(),
+      compose({ config, clock: steppingClock(), logSink: logs.sink }).run(),
     ).rejects.toThrow(/^DB did not answer for 60000ms: /);
+    expect(logs.lines().filter(({ scope }) => scope[0] === "dbWatch").length).toBeGreaterThan(1);
   });
 });

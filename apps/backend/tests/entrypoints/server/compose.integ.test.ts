@@ -126,17 +126,17 @@ describe("the texts API over HTTP", () => {
   });
 
   it("should log the config and each request through the sink it was given", async () => {
-    await request("GET", "/health");
+    await request("GET", "/texts/private-id?answer=hidden");
 
     const infoLines = logs.lines(LogLevel.Info);
 
     expect(infoLines).toContainEqual(
       expect.objectContaining({ scope: ["server"], args: [expect.stringMatching(/^Config: /)] }),
     );
-    expect(infoLines).toContainEqual(
+    expect(infoLines.at(-1)).toEqual(
       expect.objectContaining({
         scope: ["http"],
-        args: [expect.stringMatching(/^GET \/health 200 in \d+ms$/)],
+        args: [expect.stringMatching(/^req-\w+ GET \/texts\/:id 404 in \d+ms$/)],
       }),
     );
   });

@@ -8,19 +8,12 @@ import type { Clock } from "#src/shared/Clock.js";
  */
 const speedUp = 20;
 
-/**
- * Returns a clock whose time moves only by the waits code asks for, and each wait lasts a
- * twentieth of its length in real time. A test then runs a minute of waits in a few seconds, while
- * a database still has real time to answer within each wait.
- */
+/** Scales elapsed time and timers together, including overlapping waits. */
 export function steppingClock(): Clock {
-  let now = 0;
+  const start = performance.now();
 
   return {
-    now: () => now,
-    async sleep(ms, options) {
-      now += ms;
-      await systemClock.sleep(ms / speedUp, options);
-    },
+    now: () => (performance.now() - start) * speedUp,
+    sleep: (ms, options) => systemClock.sleep(ms / speedUp, options),
   };
 }

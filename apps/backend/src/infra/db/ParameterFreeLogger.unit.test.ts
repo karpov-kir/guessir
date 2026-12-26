@@ -20,35 +20,8 @@ describe(ParameterFreeLogger, () => {
     parameterFreeLogger = new ParameterFreeLogger();
   });
 
-  it("should log a failed query with its error but without its parameters", () => {
+  it("should leave query logging to the caller", () => {
     parameterFreeLogger.logQueryError(new Error("connection lost"), insertQuery, [secretText]);
-
-    expect(logs.lines()).toEqual([
-      {
-        kind: "line",
-        level: LogLevel.Error,
-        scope: ["typeorm"],
-        args: ["Query failed: Error: connection lost; INSERT INTO texts VALUES ($1)"],
-      },
-    ]);
-  });
-
-  it("should log a refused query by its SQLSTATE, since the message can quote a stored text", () => {
-    const refusal = Object.assign(
-      new Error(`invalid input syntax for type integer: "${secretText}"`),
-      {
-        code: "22P02",
-      },
-    );
-
-    parameterFreeLogger.logQueryError(refusal, insertQuery, [secretText]);
-
-    expect(logs.lines(LogLevel.Error).map(({ args }) => args)).toEqual([
-      ["Query failed: SQLSTATE 22P02; INSERT INTO texts VALUES ($1)"],
-    ]);
-  });
-
-  it("should not log successful or slow queries, whose parameters carry the texts", () => {
     parameterFreeLogger.logQuery(insertQuery, [secretText]);
     parameterFreeLogger.logQuerySlow(5_000, insertQuery, [secretText]);
 
