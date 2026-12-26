@@ -127,7 +127,7 @@ function migrationLine({ event, name, durationSeconds }: Record<string, unknown>
   return parts.join(" ");
 }
 
-/** Runs migrations and records their kinds in the same transaction. */
+/** Builds a migrator that uses the caller's transaction. */
 function newMigrator(query: Query, missing: string[]) {
   const files = migrationFileNames();
   // Each migration declares its kind in its file. The migrator writes it beside the migration's

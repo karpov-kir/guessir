@@ -105,7 +105,7 @@ export class CreateTextUseCases {
     class: "error hide",
     role: "alert",
   });
-  private readonly copiedAlert = newElement("div", {}, "(copied)");
+  private copiedAlert?: HTMLElement;
   private readonly containerElement = newElement("div", { id: "utils-container" });
   private readonly deps: CreateTextUseCasesOptions;
 
@@ -212,7 +212,8 @@ export class CreateTextUseCases {
     this.error.classList.add("hide");
     this.result.classList.add("hide");
 
-    this.copiedAlert.remove();
+    this.copiedAlert?.remove();
+    this.copiedAlert = undefined;
     this.validateForm(inputElement);
   }
 
@@ -255,23 +256,31 @@ export class CreateTextUseCases {
 
     const copyLink = async () => {
       cancelAlertTimer?.();
-      this.copiedAlert.remove();
+      this.copiedAlert?.remove();
+      const alert = newElement("div", {}, "(copied)");
+      this.copiedAlert = alert;
       this.error.classList.add("hide");
 
       try {
         await this.deps.clipboard.writeText(this.link.textContent);
       } catch (error) {
         logger.error("Failed to copy the game link", error);
+        if (this.copiedAlert !== alert) {
+          return;
+        }
         this.error.textContent = "Could not copy the link. Copy it manually.";
         this.error.classList.remove("hide");
         return;
       }
 
       track(AnalyticsEvents.GameLinkCopied);
-      this.copy.appendChild(this.copiedAlert);
+      if (this.copiedAlert !== alert) {
+        return;
+      }
+      this.copy.appendChild(alert);
 
       cancelAlertTimer = this.deps.clock.schedule(() => {
-        this.copiedAlert.remove();
+        alert.remove();
       }, copiedAlertMs);
     };
 

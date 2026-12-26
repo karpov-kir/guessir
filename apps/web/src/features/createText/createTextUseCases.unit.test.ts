@@ -258,6 +258,47 @@ describe(CreateTextUseCases, () => {
     expect(trackedEvents).toEqual([{ name: "text_created" }]);
   });
 
+  it.each(["success", "failure"])(
+    "should ignore a delayed copy %s after another game replaces the link",
+    async (outcome) => {
+      const { copy, error, link, title } = elements;
+      const write = Promise.withResolvers<void>();
+      vi.spyOn(clipboard, "writeText").mockReturnValueOnce(write.promise);
+
+      await createText();
+      copy.click();
+      title.dispatchEvent(new Event("input"));
+      await createText();
+      expect(link.textContent).toBe("http://localhost:3000?textId=text-2");
+
+      if (outcome === "success") {
+        write.resolve();
+      } else {
+        write.reject(new Error("Denied"));
+      }
+      await Promise.allSettled([write.promise]);
+
+      expect(copy.textContent).not.toContain("(copied)");
+      expect(error.classList).toContain("hide");
+    },
+  );
+
+  it("should keep the latest copy confirmation when an earlier copy fails", async () => {
+    const { copy, error } = elements;
+    const first = Promise.withResolvers<void>();
+    vi.spyOn(clipboard, "writeText").mockReturnValueOnce(first.promise);
+
+    await createText();
+    copy.click();
+    copy.click();
+    await vi.waitFor(() => expect(copy.textContent).toContain("(copied)"));
+
+    first.reject(new Error("Denied"));
+    await Promise.allSettled([first.promise]);
+    expect(error.classList).toContain("hide");
+    expect(copy.textContent).toContain("(copied)");
+  });
+
   it("should hide the alert that a generated URL was copied 5 seconds after the last copy", async () => {
     const { copy } = elements;
     const alert = () => copy.querySelector("div")?.textContent;
