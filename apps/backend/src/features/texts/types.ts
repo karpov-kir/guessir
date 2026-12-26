@@ -1,7 +1,3 @@
-import { CreateTextDto } from "@guessir/game";
-
-export type NewText = CreateTextDto;
-
 /** Means that no text has the id a request names. */
 export class TextNotFoundError extends Error {
   constructor(id: string) {

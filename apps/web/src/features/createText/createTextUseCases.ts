@@ -1,4 +1,4 @@
-import { createTextLimits } from "@guessir/game";
+import { type CreateTextDto, createTextDtoResponseSchema, createTextLimits } from "@guessir/game";
 
 import "./CreateTextRenderer.css";
 import copyIcon from "./copyIcon.svg?raw";
@@ -7,14 +7,13 @@ import { icon } from "#src/shared/icon.js";
 import { AnalyticsEvents } from "#src/entities/analytics/exports.js";
 import { track } from "#src/shared/analytics.js";
 import { textUrl } from "#src/entities/textLink/exports.js";
-import { createText } from "./createText";
 import type { ClipboardWriter, CreateTextApi } from "./port";
 import type { Clock } from "#src/shared/Clock.js";
 import { Logger } from "@guessir/logger";
 
 const logger = Logger.root.scope("createText");
 
-export type CreateTextUseCasesOptions = {
+type CreateTextUseCasesOptions = {
   api: CreateTextApi;
   /** The page origin the link to a created text starts with. */
   origin: string;
@@ -158,7 +157,7 @@ export class CreateTextUseCases {
     return this.containerElement;
   }
 
-  private getValues() {
+  private getValues(): CreateTextDto {
     return {
       title: this.title.control.value.trim(),
       description: this.description.control.value.trim() || undefined,
@@ -241,7 +240,8 @@ export class CreateTextUseCases {
       this.blockForm(true);
       this.result.classList.add("hide");
 
-      createText(this.deps.api, this.getValues())
+      this.deps.api
+        .post("texts", this.getValues(), createTextDtoResponseSchema)
         .then((apiText) => {
           this.cleanForm();
 

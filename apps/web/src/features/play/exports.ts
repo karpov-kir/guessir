@@ -1,1 +1,1 @@
-export { newPlayUseCases, PlayUseCases, type PlayUseCasesOptions } from "./playUseCases";
+export { newPlayUseCases, PlayUseCases } from "./playUseCases";

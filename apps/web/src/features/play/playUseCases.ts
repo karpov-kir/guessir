@@ -16,7 +16,7 @@ import { Logger } from "@guessir/logger";
 
 const logger = Logger.root.scope("play");
 
-export type PlayUseCasesOptions = {
+type PlayUseCasesOptions = {
   game: Game;
 };
 
