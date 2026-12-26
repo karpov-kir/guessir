@@ -185,24 +185,18 @@ describe(CreateTextUseCases, () => {
     ["title", 500],
     ["description", 4000],
     ["text", 4000],
-  ] as const)("should preserve %s above %i code points and block submission", (name, limit) => {
+  ] as const)("should limit %s to %i code points and show the count", (name, limit) => {
     const element = elements[name];
-    const value = "😀".repeat(limit);
 
-    elements.title.value = "Title";
-    elements.text.value = "Text";
-    const draft = "  x" + value + "  ";
+    for (const character of ["a", "😀"]) {
+      const expected = character.repeat(limit);
+      element.value = `  ${expected}x  `;
+      element.dispatchEvent(new Event("input"));
 
-    element.value = draft;
-    element.dispatchEvent(new Event("input"));
-
-    elements.submit.click();
-    expect(api.requests).toEqual([]);
-    expect(element.value).toBe(draft);
-    expect(element.getAttribute("aria-invalid")).toBe("true");
-    element.value = value;
-    element.dispatchEvent(new Event("input"));
-    expect(element.getAttribute("aria-invalid")).toBe("false");
+      expect(element.value).toBe(expected);
+      expect(element.parentElement?.textContent).toBe(`${limit}/${limit}`);
+      expect(element.getAttribute("aria-invalid")).toBe("false");
+    }
   });
 
   it("should copy a generated URL on click", async () => {

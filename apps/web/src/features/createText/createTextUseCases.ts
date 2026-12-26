@@ -45,10 +45,14 @@ function newField(
   );
 
   function validate() {
-    const length = Array.from(control.value.trim()).length;
-    const isInvalid = length > limit || (length === 0 && hint === "required");
+    let codePoints = Array.from(control.value.trim());
+    if (codePoints.length > limit) {
+      codePoints = codePoints.slice(0, limit);
+      control.value = codePoints.join("");
+    }
 
-    counter.textContent = `${length}/${limit}`;
+    const isInvalid = codePoints.length === 0 && hint === "required";
+    counter.textContent = `${codePoints.length}/${limit}`;
     control.classList.toggle("invalid", isInvalid);
     control.setAttribute("aria-invalid", String(isInvalid));
     return !isInvalid;
