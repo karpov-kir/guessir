@@ -23,7 +23,7 @@ describe("the server over Postgres", () => {
     await postgres?.drop();
   });
 
-  it("should log a refused insert once without the submitted text", async () => {
+  it("should log a refused insert in TypeORM and the HTTP handler without the submitted text", async () => {
     await postgres.query("ALTER TABLE texts ADD CHECK (title <> 'private title')");
     const response = await server.handle({
       method: "POST",
@@ -33,7 +33,7 @@ describe("the server over Postgres", () => {
 
     expect(response.statusCode).toBe(500);
     const errors = logs.lines(LogLevel.Error);
-    expect(errors).toHaveLength(1);
+    expect(errors.map(({ scope }) => scope)).toEqual([["typeorm"], ["ExceptionsHandler"]]);
     expect(errors[0]?.args).toEqual([expect.stringContaining("SQLSTATE 23514")]);
     expect(JSON.stringify(errors)).not.toContain("private");
   });

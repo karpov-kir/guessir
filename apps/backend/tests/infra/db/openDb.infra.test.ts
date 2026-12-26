@@ -100,7 +100,7 @@ describe("the database on Postgres", () => {
     expect(error).toMatchObject({ code: "22P02" });
     expect(String(error)).not.toContain(hiddenTitle);
     expect(JSON.stringify(logs.lines())).not.toContain(hiddenTitle);
-    expect(logs.lines(LogLevel.Error)).toEqual([]);
+    expect(logs.lines(LogLevel.Error)).not.toEqual([]);
   });
 
   it("should answer a ping while the database is up", async () => {

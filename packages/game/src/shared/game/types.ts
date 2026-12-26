@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { createTextLimits } from "#src/shared/createText.js";
 import { codePointString } from "#src/shared/strings.js";
 
 const index = z.number().int().nonnegative();
@@ -16,9 +15,7 @@ const skeletonLexemeSchema = z.union([
 ]);
 
 /** Holds the body of a guess request: the word a player tries. */
-export const guessDtoSchema = z.strictObject({
-  word: codePointString(createTextLimits.text).min(1),
-});
+export const guessDtoSchema = z.strictObject({ word: codePointString(100).min(1) });
 
 /** Holds the body of a reveal request: the index of the word a player opens. */
 export const revealDtoSchema = z.strictObject({ index });

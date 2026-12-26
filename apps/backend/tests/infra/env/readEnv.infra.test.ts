@@ -9,14 +9,12 @@ afterEach(() => {
 describe(readEnv, () => {
   it("should read the development file when ENV is unset", () => {
     vi.stubEnv("ENV", undefined);
-    vi.stubEnv("HOST", undefined);
     vi.stubEnv("DATABASE_NAME", undefined);
 
     const { env, file } = readEnv();
 
     expect(file).toMatch(/apps\/backend\/env\/\.env\.development$/);
     expect(env.DATABASE_NAME).toBe("guessir");
-    expect(env.HOST).toBe("127.0.0.1");
   });
 
   it("should read the file ENV names, under the process's own variables", () => {

@@ -130,7 +130,7 @@ describe("the texts API over HTTP", () => {
     expect(infoLines.at(-1)).toEqual(
       expect.objectContaining({
         scope: ["http"],
-        args: [expect.stringMatching(/^req-\w+ GET \/texts\/:id 404 in \d+ms$/)],
+        args: [expect.stringMatching(/^GET \/texts\/:id 404 in \d+ms$/)],
       }),
     );
   });
