@@ -191,6 +191,12 @@ describe("an English text with words from other languages", () => {
     expect(game.guess("cafe\u0301")).toEqual([{ index: 2, word: "café" }]);
   });
 
+  it("should let a player guess Help after an information emoji", () => {
+    const game = new TextGame({ text: "ℹ️Help" });
+
+    expect(game.guess("Help").map(({ word }) => word)).toEqual(["Help"]);
+  });
+
   it("should keep a Mongolian variation selector inside a guessable word", () => {
     const word = "ᠠ\u180Bᠪᠠ";
 

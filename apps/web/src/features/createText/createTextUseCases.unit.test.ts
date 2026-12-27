@@ -199,6 +199,16 @@ describe(CreateTextUseCases, () => {
     }
   });
 
+  it("should count only the text to send when the cut leaves a trailing space", () => {
+    const { text, title } = elements;
+    text.value = `${"a".repeat(3999)} b`;
+    text.dispatchEvent(new Event("input"));
+    title.value = "Title";
+    title.dispatchEvent(new Event("input"));
+
+    expect(text.parentElement?.textContent).toBe("3999/4000");
+  });
+
   it("should copy a generated URL on click", async () => {
     const { copy } = elements;
 

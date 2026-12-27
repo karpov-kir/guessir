@@ -47,8 +47,8 @@ function newField(
   function validate() {
     let codePoints = Array.from(control.value.trim());
     if (codePoints.length > limit) {
-      codePoints = codePoints.slice(0, limit);
-      control.value = codePoints.join("");
+      control.value = codePoints.slice(0, limit).join("");
+      codePoints = Array.from(control.value.trimEnd());
     }
 
     const isInvalid = codePoints.length === 0 && hint === "required";

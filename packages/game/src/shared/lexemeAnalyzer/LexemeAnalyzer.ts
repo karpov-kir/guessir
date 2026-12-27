@@ -13,7 +13,7 @@ export function analyze(rawText: string): LexemeAnalysis {
   const text = normalizeText(rawText);
   const lexemes: Lexeme[] = [];
 
-  const tokens = text.matchAll(/(?:\p{L}\p{M}*|['-])+|./gsu);
+  const tokens = text.matchAll(/(?:\p{L}(?:(?![\uFE00-\uFE0F])\p{M})*|['-])+|./gsu);
 
   for (const [token] of tokens) {
     if (/\p{L}/u.test(token)) {
