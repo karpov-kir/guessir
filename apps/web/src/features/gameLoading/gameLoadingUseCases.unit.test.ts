@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { FakeApi } from "#tests/utils/fakeApi.js";
 import { LocalGame } from "#src/entities/game/exports.js";
 import { newGameLoadingUseCases } from "./gameLoadingUseCases";
-import { RemoteGame } from "./RemoteGame";
 
 let api: FakeApi;
 
@@ -12,16 +11,19 @@ describe("GameLoadingUseCases.load", () => {
     api = new FakeApi();
   });
 
-  it("should load the remote text the query string names", async () => {
+  it("should load and play a text whose id contains URL delimiters", async () => {
     api.storeText(
       { title: "Title", text: "One", allowShowingFirstLetters: true, allowShowingText: false },
-      "text-id",
+      "../admin?x#y",
     );
 
-    const game = await newGameLoadingUseCases({ api }).load("?textId=text-id");
+    const game = await newGameLoadingUseCases({ api }).load("?textId=..%2Fadmin%3Fx%23y");
 
-    expect(api.requests).toEqual([{ method: "GET", path: "texts/text-id" }]);
-    expect(game).toBeInstanceOf(RemoteGame);
+    await expect(game.guess("one")).resolves.toEqual([{ index: 0, word: "One" }]);
+    expect(api.requests).toEqual([
+      { method: "GET", path: "texts/..%2Fadmin%3Fx%23y" },
+      { method: "POST", path: "texts/..%2Fadmin%3Fx%23y/guesses" },
+    ]);
     expect(game.skeleton).toEqual({
       title: "Title",
       allowShowingFirstLetters: true,

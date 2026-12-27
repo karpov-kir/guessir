@@ -1,4 +1,5 @@
 import {
+  CreateTextDto,
   CreateTextDtoResponse,
   RevealedWord,
   RevealedWords,
@@ -9,9 +10,9 @@ import {
 import type { IdGenerator } from "#src/shared/IdGenerator.js";
 import { LruCache } from "#src/shared/LruCache.js";
 import type { Text, TextRows } from "./port.js";
-import { HintNotAllowedError, NewText, TextNotFoundError, WordNotFoundError } from "./types.js";
+import { HintNotAllowedError, TextNotFoundError, WordNotFoundError } from "./types.js";
 
-export type TextsUseCasesOptions = {
+type TextsUseCasesOptions = {
   /** Holds the stored texts. */
   rows: TextRows;
   /** Makes the id of a new text. */
@@ -43,7 +44,7 @@ export class TextsUseCases {
   }
 
   /** Stores a new text and returns its id. */
-  public async create(newText: NewText): Promise<CreateTextDtoResponse> {
+  public async create(newText: CreateTextDto): Promise<CreateTextDtoResponse> {
     const id = this.deps.ids.newId(idLength);
 
     await this.deps.rows.insert({ ...newText, id });

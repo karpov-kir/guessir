@@ -1,4 +1,4 @@
-import { createTextLimits } from "@guessir/game";
+import { type CreateTextDto, createTextDtoResponseSchema, createTextLimits } from "@guessir/game";
 
 import "./CreateTextRenderer.css";
 import copyIcon from "./copyIcon.svg?raw";
@@ -7,100 +7,125 @@ import { icon } from "#src/shared/icon.js";
 import { AnalyticsEvents } from "#src/entities/analytics/exports.js";
 import { track } from "#src/shared/analytics.js";
 import { textUrl } from "#src/entities/textLink/exports.js";
-import { createText } from "./createText";
-import { getElements } from "./formElements";
 import type { ClipboardWriter, CreateTextApi } from "./port";
 import type { Clock } from "#src/shared/Clock.js";
 import { Logger } from "@guessir/logger";
 
 const logger = Logger.root.scope("createText");
 
-export type CreateTextUseCasesOptions = {
+type CreateTextUseCasesOptions = {
   api: CreateTextApi;
   /** The page origin the link to a created text starts with. */
   origin: string;
   clipboard: ClipboardWriter;
   /** Hides the alert that a link was copied once its time passes. */
   clock: Pick<Clock, "schedule">;
-  maxTitleLength?: number;
-  maxDescriptionLength?: number;
-  maxTextLength?: number;
 };
 
 /** How long the alert that a link was copied stays on the copy button. */
 const copiedAlertMs = 5_000;
 
-/**
- * Returns a labelled form field around `control`. The limit counter sits in the control's direct
- * parent, where `limitInputsLength` looks for it.
- */
-function newField({
-  id,
-  label,
-  hint,
-  control,
-}: {
-  id: string;
-  label: string;
-  hint: string;
-  control: HTMLElement;
-}) {
-  return newElement(
+function newField(
+  control: HTMLInputElement | HTMLTextAreaElement,
+  label: string,
+  hint: "required" | "optional",
+  limit: number,
+) {
+  const counter = newElement("div", { class: "limit-text" }, `0/${limit}`);
+  const element = newElement(
     "div",
     { class: "field" },
     newElement(
       "div",
       { class: "field-header" },
-      newElement("label", { for: id }, label),
+      newElement("label", { for: control.id }, label),
       newElement("span", { class: "field-hint" }, hint),
     ),
-    newElement(
-      "div",
-      { class: "field-control" },
-      control,
-      newElement("div", { class: "limit-text" }, "0/0"),
-    ),
+    newElement("div", { class: "field-control" }, control, counter),
   );
+
+  function validate() {
+    let codePoints = Array.from(control.value.trim());
+    if (codePoints.length > limit) {
+      control.value = codePoints.slice(0, limit).join("");
+      codePoints = Array.from(control.value.trimEnd());
+    }
+
+    const isInvalid = codePoints.length === 0 && hint === "required";
+    counter.textContent = `${codePoints.length}/${limit}`;
+    control.classList.toggle("invalid", isInvalid);
+    control.setAttribute("aria-invalid", String(isInvalid));
+    return !isInvalid;
+  }
+
+  control.addEventListener("input", validate);
+  return { element, control, counter, limit, validate };
 }
 
 /** Shows the form that stores a new text and gives its link. */
 export class CreateTextUseCases {
-  private readonly containerElement: HTMLElement;
-  private generatedUrl = "";
-  private readonly copiedAlertElement = document.createElement("div");
-  private readonly maxTitleLength: number;
-  private readonly maxDescriptionLength: number;
-  private readonly maxTextLength: number;
-  private readonly deps: Pick<CreateTextUseCasesOptions, "api" | "clipboard" | "clock">;
-  private readonly origin: string;
+  private readonly title = newField(
+    newElement("input", { id: "title-input", type: "text" }),
+    "Title",
+    "required",
+    createTextLimits.title,
+  );
+  private readonly description = newField(
+    newElement("textarea", { rows: 2, id: "description-input" }),
+    "Description",
+    "optional",
+    createTextLimits.description,
+  );
+  private readonly text = newField(
+    newElement("textarea", { rows: 6, id: "text-input" }),
+    "Text",
+    "required",
+    createTextLimits.text,
+  );
+  private readonly fields = [this.title, this.description, this.text];
+  private readonly firstLetters = newElement("input", {
+    checked: true,
+    type: "checkbox",
+    id: "allow-showing-first-letters-checkbox",
+  });
+  private readonly showText = newElement("input", {
+    checked: true,
+    type: "checkbox",
+    id: "allow-showing-text-checkbox",
+  });
+  private readonly checkboxes = [this.firstLetters, this.showText];
+  private readonly submit = newElement(
+    "button",
+    { id: "generate-url-button", type: "button" },
+    "Create game",
+  );
+  private readonly link = newElement(
+    "a",
+    { href: "#", id: "generated-url", target: "_blank" },
+    "#",
+  );
+  private readonly copy = newElement(
+    "button",
+    { id: "copy-generated-url-button", type: "button", "aria-label": "Copy link" },
+    icon(copyIcon),
+  );
+  private readonly result = newElement(
+    "div",
+    { class: "hide", id: "generated-url-container" },
+    this.link,
+    this.copy,
+  );
+  private readonly error = newElement("div", {
+    id: "generate-url-error",
+    class: "error hide",
+    role: "alert",
+  });
+  private copiedAlert?: HTMLElement;
+  private readonly containerElement = newElement("div", { id: "utils-container" });
+  private readonly deps: CreateTextUseCasesOptions;
 
-  constructor({
-    origin,
-    maxTitleLength,
-    maxDescriptionLength,
-    maxTextLength,
-    ...deps
-  }: CreateTextUseCasesOptions) {
-    this.containerElement = document.createElement("div");
-    this.containerElement.id = "utils-container";
-
+  constructor({ ...deps }: CreateTextUseCasesOptions) {
     this.deps = deps;
-    this.origin = origin;
-    this.maxTitleLength = maxTitleLength ?? createTextLimits.title;
-    this.maxDescriptionLength = maxDescriptionLength ?? createTextLimits.description;
-    this.maxTextLength = maxTextLength ?? createTextLimits.text;
-
-    this.copiedAlertElement.textContent = "(copied)";
-
-    this.initElement();
-  }
-
-  /** Returns the form, ready to place in the page. */
-  getElement(): HTMLElement {
-    return this.containerElement;
-  }
-
-  private initElement() {
     this.containerElement.replaceChildren(
       newElement(
         "details",
@@ -118,270 +143,98 @@ export class CreateTextUseCases {
         newElement(
           "div",
           { id: "create-form" },
-          newField({
-            id: "title-input",
-            label: "Title",
-            hint: "required",
-            control: newElement("input", { id: "title-input", type: "text" }),
-          }),
-          newField({
-            id: "description-input",
-            label: "Description",
-            hint: "optional",
-            control: newElement("textarea", { rows: 2, id: "description-input" }),
-          }),
-          newField({
-            id: "text-input",
-            label: "Text",
-            hint: "required",
-            control: newElement("textarea", { rows: 6, id: "text-input" }),
-          }),
+          ...this.fields.map(({ element }) => element),
           newElement(
             "div",
             { class: "chips" },
-            newElement(
-              "label",
-              { class: "chip" },
-              newElement("input", {
-                checked: true,
-                type: "checkbox",
-                id: "allow-showing-first-letters-checkbox",
-              }),
-              "Allow first-letter hints",
-            ),
-            newElement(
-              "label",
-              { class: "chip" },
-              newElement("input", {
-                checked: true,
-                type: "checkbox",
-                id: "allow-showing-text-checkbox",
-              }),
-              "Allow peeking at the text",
-            ),
+            newElement("label", { class: "chip" }, this.firstLetters, "Allow first-letter hints"),
+            newElement("label", { class: "chip" }, this.showText, "Allow peeking at the text"),
           ),
-          newElement(
-            "div",
-            { id: "generate-url-button-container" },
-            newElement("button", { id: "generate-url-button", type: "button" }, "Create game"),
-            newElement(
-              "div",
-              { class: "hide", id: "generated-url-container" },
-              newElement("a", { href: "#", id: "generated-url", target: "_blank" }, "#"),
-              newElement(
-                "button",
-                { id: "copy-generated-url-button", type: "button", "aria-label": "Copy link" },
-                icon(copyIcon),
-              ),
-            ),
-          ),
-          newElement("div", { id: "generate-url-error", class: "error hide", role: "alert" }),
+          newElement("div", { id: "generate-url-button-container" }, this.submit, this.result),
+          this.error,
         ),
       ),
     );
 
-    this.attachInputHandlers();
+    for (const { control } of this.fields) {
+      control.addEventListener("input", () => this.handleInputsChange());
+    }
+    for (const checkbox of this.checkboxes) {
+      onChangeAndEnter(checkbox, () => this.handleInputsChange(), { toggleChecked: true });
+    }
     this.attachGenerateUrlHandler();
     this.attachCopyGeneratedUrlHandler();
   }
 
-  private getElements() {
-    return getElements(this.containerElement);
+  /** Returns the form, ready to place in the page. */
+  getElement(): HTMLElement {
+    return this.containerElement;
   }
 
-  private getValues() {
-    const {
-      titleInputElement,
-      descriptionInputElement,
-      textInputElement,
-      allowShowingFirstLettersCheckboxElement,
-      allowShowingTextCheckboxElement,
-    } = this.getElements();
-
-    const title = titleInputElement.value.trim();
-    const rawDescription = descriptionInputElement.value.trim();
-    const text = textInputElement.value.trim();
-    const allowShowingFirstLetters = allowShowingFirstLettersCheckboxElement.checked;
-    const allowShowingText = allowShowingTextCheckboxElement.checked;
-
+  private getValues(): CreateTextDto {
     return {
-      title,
-      description: rawDescription || undefined,
-      text,
-      allowShowingFirstLetters,
-      allowShowingText,
+      title: this.title.control.value.trim(),
+      description: this.description.control.value.trim() || undefined,
+      text: this.text.control.value.trim(),
+      allowShowingFirstLetters: this.firstLetters.checked,
+      allowShowingText: this.showText.checked,
     };
-  }
-
-  private limitInputsLength() {
-    const { titleInputElement, descriptionInputElement, textInputElement } = this.getElements();
-
-    // The function counts and cuts in code points, not UTF-16 units. The server and its Postgres
-    // columns count code points. So the server accepts every value that the form keeps.
-    const limitLength = (element: HTMLInputElement | HTMLTextAreaElement, maxLength: number) => {
-      let codePoints = Array.from(element.value.trim());
-
-      if (codePoints.length > maxLength) {
-        codePoints = codePoints.slice(0, maxLength);
-        element.value = codePoints.join("");
-      }
-
-      const limitTextElement = element.parentElement?.querySelector(".limit-text");
-
-      if (limitTextElement) {
-        limitTextElement.textContent = `${codePoints.length}/${maxLength}`;
-      }
-    };
-
-    limitLength(titleInputElement, this.maxTitleLength);
-    limitLength(descriptionInputElement, this.maxDescriptionLength);
-    limitLength(textInputElement, this.maxTextLength);
-  }
-
-  /**
-   * Returns whether the title and the text are both filled in. Given `limitToElement`, the check
-   * marks only that field, so a user who is typing sees no error on other fields yet.
-   */
-  private validateForm(limitToElement?: HTMLElement) {
-    const { titleInputElement, textInputElement } = this.getElements();
-
-    const { title, text } = this.getValues();
-    const isValid = Boolean(title && text);
-
-    const markValidity = (element: HTMLElement, isElementValid: boolean) => {
-      if (limitToElement && limitToElement !== element) {
-        return;
-      }
-
-      element.classList.toggle("invalid", !isElementValid);
-      element.setAttribute("aria-invalid", String(!isElementValid));
-    };
-
-    markValidity(titleInputElement, Boolean(title));
-    markValidity(textInputElement, Boolean(text));
-
-    return isValid;
   }
 
   private blockForm(isBlocked: boolean) {
-    const {
-      titleInputElement,
-      descriptionInputElement,
-      textInputElement,
-      allowShowingFirstLettersCheckboxElement,
-      allowShowingTextCheckboxElement,
-      generateUrlButtonElement,
-    } = this.getElements();
-
-    [
-      titleInputElement,
-      descriptionInputElement,
-      textInputElement,
-      allowShowingFirstLettersCheckboxElement,
-      allowShowingTextCheckboxElement,
-      generateUrlButtonElement,
-    ].forEach((element) => {
-      element.disabled = isBlocked;
-    });
+    for (const { control } of this.fields) {
+      control.disabled = isBlocked;
+    }
+    for (const checkbox of this.checkboxes) {
+      checkbox.disabled = isBlocked;
+    }
+    this.submit.disabled = isBlocked;
   }
 
   private cleanForm() {
-    const {
-      titleInputElement,
-      descriptionInputElement,
-      textInputElement,
-      allowShowingFirstLettersCheckboxElement,
-      allowShowingTextCheckboxElement,
-    } = this.getElements();
-
-    [titleInputElement, descriptionInputElement, textInputElement].forEach((element) => {
-      element.value = "";
-    });
-
-    [allowShowingFirstLettersCheckboxElement, allowShowingTextCheckboxElement].forEach(
-      (element) => {
-        element.checked = true;
-      },
-    );
-
-    this.limitInputsLength();
+    for (const { control, counter, limit } of this.fields) {
+      control.value = "";
+      counter.textContent = `0/${limit}`;
+    }
+    for (const checkbox of this.checkboxes) {
+      checkbox.checked = true;
+    }
   }
 
-  private attachInputHandlers() {
-    const {
-      titleInputElement,
-      descriptionInputElement,
-      textInputElement,
-      allowShowingFirstLettersCheckboxElement,
-      allowShowingTextCheckboxElement,
-    } = this.getElements();
+  private handleInputsChange() {
+    this.error.classList.add("hide");
+    this.result.classList.add("hide");
 
-    this.limitInputsLength();
-
-    [titleInputElement, descriptionInputElement, textInputElement].forEach((element) => {
-      element.addEventListener("input", () => {
-        this.handleInputsChange(element);
-      });
-    });
-
-    [allowShowingFirstLettersCheckboxElement, allowShowingTextCheckboxElement].forEach(
-      (element) => {
-        onChangeAndEnter(
-          element,
-          () => {
-            this.handleInputsChange(element);
-          },
-          {
-            toggleChecked: true,
-          },
-        );
-      },
-    );
-  }
-
-  private handleInputsChange(inputElement: HTMLElement) {
-    const { errorElement, generatedUrlContainerElement } = this.getElements();
-
-    errorElement.classList.add("hide");
-    generatedUrlContainerElement.classList.add("hide");
-
-    this.removeCopyAlert();
-    this.limitInputsLength();
-    this.validateForm(inputElement);
+    this.copiedAlert?.remove();
+    this.copiedAlert = undefined;
   }
 
   private attachGenerateUrlHandler() {
-    const {
-      generateUrlButtonElement,
-      errorElement,
-      generatedUrlContainerElement,
-      generatedUrlElement,
-    } = this.getElements();
-
-    generateUrlButtonElement.addEventListener("click", () => {
-      if (!this.validateForm()) {
+    this.submit.addEventListener("click", () => {
+      if (this.fields.map((field) => field.validate()).includes(false)) {
         return;
       }
 
       this.blockForm(true);
-      generatedUrlContainerElement.classList.add("hide");
+      this.result.classList.add("hide");
 
-      createText(this.deps.api, this.getValues())
+      this.deps.api
+        .post("texts", this.getValues(), createTextDtoResponseSchema)
         .then((apiText) => {
           this.cleanForm();
 
-          this.generatedUrl = textUrl(this.origin, apiText.id);
+          const url = textUrl(this.deps.origin, apiText.id);
 
-          generatedUrlContainerElement.classList.remove("hide");
+          this.result.classList.remove("hide");
 
-          generatedUrlElement.textContent = this.generatedUrl;
-          generatedUrlElement.href = this.generatedUrl;
+          this.link.textContent = url;
+          this.link.href = url;
           track(AnalyticsEvents.TextCreated);
         })
         .catch((error: unknown) => {
           logger.error("Failed to create the text", error);
-          errorElement.classList.remove("hide");
-          errorElement.textContent =
+          this.error.classList.remove("hide");
+          this.error.textContent =
             error instanceof Error ? error.message : "Could not create the text";
         })
         .finally(() => {
@@ -390,28 +243,38 @@ export class CreateTextUseCases {
     });
   }
 
-  private removeCopyAlert() {
-    const { copyGeneratedUrlButtonElement } = this.getElements();
-
-    if (copyGeneratedUrlButtonElement.contains(this.copiedAlertElement)) {
-      copyGeneratedUrlButtonElement.removeChild(this.copiedAlertElement);
-    }
-  }
-
   private attachCopyGeneratedUrlHandler() {
-    const { copyGeneratedUrlButtonElement } = this.getElements();
     let cancelAlertTimer: (() => void) | undefined;
 
-    copyGeneratedUrlButtonElement.addEventListener("click", () => {
-      void this.deps.clipboard.writeText(this.generatedUrl);
-      track(AnalyticsEvents.GameLinkCopied);
-      copyGeneratedUrlButtonElement.appendChild(this.copiedAlertElement);
-
+    const copyLink = async () => {
       cancelAlertTimer?.();
-      cancelAlertTimer = this.deps.clock.schedule(() => {
-        this.removeCopyAlert();
-      }, copiedAlertMs);
-    });
+      this.copiedAlert?.remove();
+      const alert = newElement("div", {}, "(copied)");
+      this.copiedAlert = alert;
+      this.error.classList.add("hide");
+
+      try {
+        await this.deps.clipboard.writeText(this.link.textContent);
+      } catch (error) {
+        logger.error("Failed to copy the game link", error);
+        if (this.copiedAlert !== alert) {
+          return;
+        }
+        this.error.textContent = "Could not copy the link. Copy it manually.";
+        this.error.classList.remove("hide");
+        return;
+      }
+
+      track(AnalyticsEvents.GameLinkCopied);
+      if (this.copiedAlert !== alert) {
+        return;
+      }
+      this.copy.appendChild(alert);
+
+      cancelAlertTimer = this.deps.clock.schedule(() => alert.remove(), copiedAlertMs);
+    };
+
+    this.copy.addEventListener("click", () => void copyLink());
   }
 }
 

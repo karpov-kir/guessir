@@ -1,12 +1,15 @@
-import { newElement, requireElement } from "#src/shared/dom.js";
-import { ChildRenderer } from "./ChildRenderer";
+import { newElement } from "#src/shared/dom.js";
 
 type ScoreRendererOptions = {
   wordLikeCount: number;
 };
 
-export class ScoreRenderer implements ChildRenderer {
-  private readonly wordLikeCount: number = 0;
+export class ScoreRenderer {
+  private readonly wordLikeCount: number;
+  private readonly currentScore = newElement("div", { id: "current-score" }, "0");
+  private readonly percent = newElement("span", { id: "score-percent" });
+  private readonly progressBar = newElement("div", { id: "score-progress-bar" });
+  private readonly progress: HTMLDivElement;
   private score: number = 0;
   private readonly containerElement: HTMLElement;
 
@@ -15,6 +18,17 @@ export class ScoreRenderer implements ChildRenderer {
     this.containerElement = document.createElement("div");
     this.containerElement.id = "score-container";
 
+    this.progress = newElement(
+      "div",
+      {
+        id: "score-progress",
+        role: "progressbar",
+        "aria-label": "Words found",
+        "aria-valuemin": 0,
+        "aria-valuemax": this.wordLikeCount,
+      },
+      this.progressBar,
+    );
     this.initElement();
   }
 
@@ -25,9 +39,7 @@ export class ScoreRenderer implements ChildRenderer {
   public addScore(value: number) {
     this.score += value;
 
-    const { currentScoreElement } = this.getElements();
-
-    currentScoreElement.textContent = this.score.toString();
+    this.currentScore.textContent = this.score.toString();
     this.renderProgress();
   }
 
@@ -36,7 +48,7 @@ export class ScoreRenderer implements ChildRenderer {
       newElement(
         "div",
         { id: "score-badge" },
-        newElement("div", { id: "current-score" }, String(this.score)),
+        this.currentScore,
         newElement(
           "div",
           { id: "score-total" },
@@ -48,23 +60,8 @@ export class ScoreRenderer implements ChildRenderer {
       newElement(
         "div",
         { id: "score-details" },
-        newElement(
-          "div",
-          { id: "score-label", "aria-live": "polite" },
-          newElement("span", { id: "score-percent" }),
-          " found",
-        ),
-        newElement(
-          "div",
-          {
-            id: "score-progress",
-            role: "progressbar",
-            "aria-label": "Words found",
-            "aria-valuemin": 0,
-            "aria-valuemax": this.wordLikeCount,
-          },
-          newElement("div", { id: "score-progress-bar" }),
-        ),
+        newElement("div", { id: "score-label", "aria-live": "polite" }, this.percent, " found"),
+        this.progress,
       ),
     );
 
@@ -72,37 +69,11 @@ export class ScoreRenderer implements ChildRenderer {
   }
 
   private renderProgress() {
-    const { percentElement, progressElement, progressBarElement } = this.getElements();
     // Rounded down, so 100% appears only once every word is found
-    const percent = this.wordLikeCount ? Math.floor((this.score / this.wordLikeCount) * 100) : 0;
+    const percent = this.wordLikeCount && Math.floor((this.score * 100) / this.wordLikeCount);
 
-    percentElement.textContent = `${percent}%`;
-    progressElement.setAttribute("aria-valuenow", this.score.toString());
-    progressBarElement.style.width = `${percent}%`;
-  }
-
-  private getElements() {
-    const currentScoreElement = requireElement({
-      root: this.containerElement,
-      selector: "#current-score",
-      type: HTMLElement,
-    });
-    const percentElement = requireElement({
-      root: this.containerElement,
-      selector: "#score-percent",
-      type: HTMLElement,
-    });
-    const progressElement = requireElement({
-      root: this.containerElement,
-      selector: "#score-progress",
-      type: HTMLElement,
-    });
-    const progressBarElement = requireElement({
-      root: this.containerElement,
-      selector: "#score-progress-bar",
-      type: HTMLElement,
-    });
-
-    return { currentScoreElement, percentElement, progressElement, progressBarElement };
+    this.percent.textContent = `${percent}%`;
+    this.progress.setAttribute("aria-valuenow", this.score.toString());
+    this.progressBar.style.width = `${percent}%`;
   }
 }

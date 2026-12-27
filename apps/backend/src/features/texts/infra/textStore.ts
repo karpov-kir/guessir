@@ -2,14 +2,7 @@ import type { Db } from "#src/infra/db/exports.js";
 import type { Text, TextRows } from "#src/features/texts/port.js";
 
 /** Means one row of the `texts` table, without the columns the database fills in itself. */
-type TextRow = {
-  id: string;
-  title: string;
-  description: string | null;
-  text: string;
-  allowShowingFirstLetters: boolean;
-  allowShowingText: boolean;
-};
+type TextRow = Omit<Text, "description"> & { description: string | null };
 
 type TextStoreOptions = {
   /** The database whose `texts` table the store reads and adds to. */

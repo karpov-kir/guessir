@@ -1,34 +1,31 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, inject, it } from "vitest";
 
-import { silentSink } from "@guessir/logger/testing";
+import { collectLogs, silentSink } from "@guessir/logger/testing";
 import { newMigratedTestDatabase, TestDatabase } from "#tests/utils/postgres.js";
 import { steppingClock } from "#tests/utils/steppingClock.js";
 import { testConfig } from "#tests/utils/testConfig.js";
-import { unreachableDbConfig } from "#tests/utils/unreachableDbConfig.js";
 import { systemClock } from "#src/infra/systemClock.js";
 import { compose, ServerHandle } from "#src/entrypoints/server/compose.js";
 
 describe("the server's database lifecycle", () => {
   let postgres: TestDatabase | undefined;
   let server: ServerHandle | undefined;
-  let unreachable: ReturnType<typeof unreachableDbConfig> | undefined;
 
   afterEach(async () => {
     await server?.stop();
     await postgres?.drop();
-    unreachable?.remove();
     server = undefined;
     postgres = undefined;
-    unreachable = undefined;
   });
 
   it("should throw once the database has not answered for the startup wait", async () => {
-    unreachable = unreachableDbConfig();
-    const { config } = unreachable;
+    const logs = collectLogs();
+    const config = testConfig({ ...inject("postgres"), host: "127.0.0.1", port: 1 });
 
-    await expect(compose({ config, clock: steppingClock(), logSink: silentSink })).rejects.toThrow(
+    await expect(compose({ config, clock: steppingClock(), logSink: logs.sink })).rejects.toThrow(
       /^DB did not answer for 60000ms: /,
     );
+    expect(logs.lines().filter(({ scope }) => scope[0] === "dbWatch").length).toBeGreaterThan(1);
   });
 
   it("should report the database lost once it has been gone for the limit", async () => {

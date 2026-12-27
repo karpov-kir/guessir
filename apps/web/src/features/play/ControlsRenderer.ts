@@ -1,7 +1,6 @@
 import arrowIcon from "./arrowIcon.svg?raw";
-import { newElement, onChangeAndEnter, onEnter, requireElement } from "#src/shared/dom.js";
+import { newElement, onChangeAndEnter, onEnter } from "#src/shared/dom.js";
 import { icon } from "#src/shared/icon.js";
-import { ChildRenderer } from "./ChildRenderer";
 
 type ControlsRendererOptions = {
   allowShowingText?: boolean;
@@ -11,8 +10,33 @@ type ControlsRendererOptions = {
   onShowText: (isShown: boolean) => void;
 };
 
-export class ControlsRenderer implements ChildRenderer {
-  private readonly containerElement: HTMLElement;
+export class ControlsRenderer {
+  private readonly guessInput = newElement("input", {
+    id: "guess-input",
+    type: "text",
+    placeholder: "Type a word",
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: "false",
+  });
+  private readonly guessButton = newElement(
+    "button",
+    {
+      title: "Please, input at least one letter to try to guess!",
+      disabled: true,
+      id: "guess-button",
+      type: "button",
+    },
+    "Guess ",
+    icon(arrowIcon),
+  );
+  private readonly status = newElement("div", { id: "guess-status", role: "status" });
+  private readonly showFirstLetters = newElement("input", {
+    type: "checkbox",
+    id: "show-first-letters-checkbox",
+  });
+  private readonly showText = newElement("input", { type: "checkbox", id: "show-text-checkbox" });
+  private readonly containerElement = newElement("div", { id: "controls-container" });
   private readonly deps: Pick<
     ControlsRendererOptions,
     "onGuess" | "onShowFirstLetters" | "onShowText"
@@ -28,8 +52,6 @@ export class ControlsRenderer implements ChildRenderer {
 
   constructor({ allowShowingText, allowShowingFirstLetters, ...deps }: ControlsRendererOptions) {
     this.deps = deps;
-    this.containerElement = document.createElement("div");
-    this.containerElement.id = "controls-container";
     this.initElement(allowShowingText, allowShowingFirstLetters);
   }
 
@@ -42,18 +64,16 @@ export class ControlsRenderer implements ChildRenderer {
    * as it did when the word was sent. A word the player typed since sending stays.
    */
   public acceptGuess(word: string) {
-    const { guessInputElement, statusElement } = this.getElements();
-
     const statusAtSend = this.statusesByCheckedWord.get(word);
 
     this.statusesByCheckedWord.delete(word);
 
     if (this.getInputtedWord() === word) {
-      guessInputElement.value = "";
+      this.guessInput.value = "";
     }
 
-    if (statusElement.textContent === statusAtSend) {
-      statusElement.textContent = "";
+    if (this.status.textContent === statusAtSend) {
+      this.status.textContent = "";
     }
 
     this.renderGuessButton();
@@ -64,12 +84,10 @@ export class ControlsRenderer implements ChildRenderer {
    * if the player emptied the input meanwhile. A word typed since sending stays.
    */
   public returnGuess(word: string) {
-    const { guessInputElement } = this.getElements();
-
     this.statusesByCheckedWord.delete(word);
 
     if (!this.getInputtedWord()) {
-      guessInputElement.value = word;
+      this.guessInput.value = word;
     }
 
     this.renderGuessButton();
@@ -77,41 +95,26 @@ export class ControlsRenderer implements ChildRenderer {
 
   /** Shows the status on screen in the live region, which screen readers also read out. */
   public announce(status: string) {
-    const { statusElement } = this.getElements();
-
-    statusElement.textContent = status;
+    this.status.textContent = status;
   }
 
   /** Unchecks the first letters hint without calling back, for a hint that could not turn on. */
   public uncheckFirstLetters() {
-    const { showFirstLettersCheckboxElement } = this.getElements();
-
     this.isFirstLettersShown = false;
-    showFirstLettersCheckboxElement.checked = false;
+    this.showFirstLetters.checked = false;
   }
 
   /** Unchecks the text hint without calling back, for a hint that could not turn on. */
   public uncheckText() {
-    const { showTextCheckboxElement } = this.getElements();
-
     this.isTextShown = false;
-    showTextCheckboxElement.checked = false;
+    this.showText.checked = false;
   }
 
   /** Shakes the input in error and announces the miss, for a guess that revealed no new words. */
   public shakeAndError() {
-    const { guessInputElement } = this.getElements();
-
-    guessInputElement.classList.add("shake-and-error");
+    this.guessInput.classList.add("shake-and-error");
     // The shake is visual only, so a screen reader hears the miss from this live region
     this.announce("No new words for this guess");
-
-    const removeAnimationClass = () => {
-      guessInputElement.removeEventListener("animationend", removeAnimationClass);
-      guessInputElement.classList.remove("shake-and-error");
-    };
-
-    guessInputElement.addEventListener("animationend", removeAnimationClass);
   }
 
   private initElement(allowShowingText?: boolean, allowShowingFirstLetters?: boolean) {
@@ -120,64 +123,34 @@ export class ControlsRenderer implements ChildRenderer {
         "div",
         { id: "guess-container" },
         newElement("label", { for: "guess-input", class: "visually-hidden" }, "Your guess"),
-        newElement("input", {
-          id: "guess-input",
-          type: "text",
-          placeholder: "Type a word",
-          autocomplete: "off",
-          autocapitalize: "off",
-          spellcheck: "false",
-        }),
-        newElement(
-          "button",
-          {
-            title: "Please, input at least one letter to try to guess!",
-            disabled: true,
-            id: "guess-button",
-            type: "button",
-          },
-          "Guess ",
-          icon(arrowIcon),
-        ),
+        this.guessInput,
+        this.guessButton,
       ),
-      newElement("div", { id: "guess-status", role: "status" }),
+      this.status,
       newElement(
         "div",
         { id: "hints", role: "group", "aria-labelledby": "hints-label" },
         newElement("span", { id: "hints-label" }, "Hints:"),
-        newElement(
-          "label",
-          { class: "chip" },
-          newElement("input", { type: "checkbox", id: "show-first-letters-checkbox" }),
-          " First letters",
-        ),
-        newElement(
-          "label",
-          { class: "chip" },
-          newElement("input", { type: "checkbox", id: "show-text-checkbox" }),
-          " Peek at text",
-        ),
+        newElement("label", { class: "chip" }, this.showFirstLetters, " First letters"),
+        newElement("label", { class: "chip" }, this.showText, " Peek at text"),
       ),
     );
 
-    const { showTextCheckboxElement, showFirstLettersCheckboxElement } = this.getElements();
-
     if (!allowShowingText) {
-      showTextCheckboxElement.parentElement?.classList.add("hide");
+      this.showText.parentElement?.classList.add("hide");
     }
 
     if (!allowShowingFirstLetters) {
-      showFirstLettersCheckboxElement.parentElement?.classList.add("hide");
+      this.showFirstLetters.parentElement?.classList.add("hide");
     }
 
+    this.guessInput.addEventListener("animationend", () => {
+      this.guessInput.classList.remove("shake-and-error");
+    });
     this.attachGuessHandler();
     this.attachShowFirstLettersHandler();
     this.attachShowTextHandler();
-    this.attachInputHandler();
-  }
-
-  private getElements() {
-    return getElements(this.containerElement);
+    this.guessInput.addEventListener("input", () => this.renderGuessButton());
   }
 
   /**
@@ -185,27 +158,17 @@ export class ControlsRenderer implements ChildRenderer {
    * when it matches.
    */
   private getInputtedWord() {
-    const { guessInputElement } = this.getElements();
-
-    return guessInputElement.value.trim();
-  }
-
-  private attachInputHandler() {
-    const { guessInputElement } = this.getElements();
-
-    guessInputElement.addEventListener("input", () => this.renderGuessButton());
+    return this.guessInput.value.trim();
   }
 
   /** Enables the button for a typed word that is not already being checked. */
   private renderGuessButton() {
-    const { guessButtonElement } = this.getElements();
     const word = this.getInputtedWord();
 
-    guessButtonElement.disabled = !word || this.statusesByCheckedWord.has(word);
+    this.guessButton.disabled = !word || this.statusesByCheckedWord.has(word);
   }
 
   private attachGuessHandler() {
-    const { guessButtonElement, guessInputElement, statusElement } = this.getElements();
     const guessHandler = () => {
       const word = this.getInputtedWord();
 
@@ -215,14 +178,14 @@ export class ControlsRenderer implements ChildRenderer {
 
       // The word stays in the input while the server checks it: an emptied input would flash its
       // placeholder
-      this.statusesByCheckedWord.set(word, statusElement.textContent ?? "");
+      this.statusesByCheckedWord.set(word, this.status.textContent);
       this.renderGuessButton();
-      guessInputElement.focus();
+      this.guessInput.focus();
       this.deps.onGuess(word);
     };
 
-    guessButtonElement.addEventListener("click", guessHandler);
-    onEnter(guessInputElement, guessHandler);
+    this.guessButton.addEventListener("click", guessHandler);
+    onEnter(this.guessInput, guessHandler);
   }
 
   /**
@@ -230,15 +193,13 @@ export class ControlsRenderer implements ChildRenderer {
    * its callback, so at most one hint shows at a time.
    */
   private attachShowTextHandler() {
-    const { showTextCheckboxElement, showFirstLettersCheckboxElement } = this.getElements();
-
-    onChangeAndEnter(showTextCheckboxElement, () => {
+    onChangeAndEnter(this.showText, () => {
       if (this.isFirstLettersShown) {
-        showFirstLettersCheckboxElement.dispatchEvent(new Event("change"));
+        this.showFirstLetters.dispatchEvent(new Event("change"));
       }
 
       this.isTextShown = !this.isTextShown;
-      showTextCheckboxElement.checked = this.isTextShown;
+      this.showText.checked = this.isTextShown;
       this.deps.onShowText(this.isTextShown);
     });
   }
@@ -248,52 +209,14 @@ export class ControlsRenderer implements ChildRenderer {
    * its callback, so at most one hint shows at a time.
    */
   private attachShowFirstLettersHandler() {
-    const { showTextCheckboxElement, showFirstLettersCheckboxElement } = this.getElements();
-
-    onChangeAndEnter(showFirstLettersCheckboxElement, () => {
+    onChangeAndEnter(this.showFirstLetters, () => {
       if (this.isTextShown) {
-        showTextCheckboxElement.dispatchEvent(new Event("change"));
+        this.showText.dispatchEvent(new Event("change"));
       }
 
       this.isFirstLettersShown = !this.isFirstLettersShown;
-      showFirstLettersCheckboxElement.checked = this.isFirstLettersShown;
+      this.showFirstLetters.checked = this.isFirstLettersShown;
       this.deps.onShowFirstLetters(this.isFirstLettersShown);
     });
   }
-}
-
-export function getElements(containerElement: HTMLElement) {
-  const showTextCheckboxElement = requireElement({
-    root: containerElement,
-    selector: "#show-text-checkbox",
-    type: HTMLInputElement,
-  });
-  const showFirstLettersCheckboxElement = requireElement({
-    root: containerElement,
-    selector: "#show-first-letters-checkbox",
-    type: HTMLInputElement,
-  });
-  const guessButtonElement = requireElement({
-    root: containerElement,
-    selector: "#guess-button",
-    type: HTMLButtonElement,
-  });
-  const guessInputElement = requireElement({
-    root: containerElement,
-    selector: "#guess-input",
-    type: HTMLInputElement,
-  });
-  const statusElement = requireElement({
-    root: containerElement,
-    selector: "#guess-status",
-    type: HTMLElement,
-  });
-
-  return {
-    showTextCheckboxElement,
-    showFirstLettersCheckboxElement,
-    guessButtonElement,
-    guessInputElement,
-    statusElement,
-  };
 }

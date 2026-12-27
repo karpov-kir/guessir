@@ -1,14 +1,7 @@
+import type { CreateTextDto } from "@guessir/game";
+
 /** Means a stored text: the words of one game and the hints its author allows. */
-export type Text = {
-  id: string;
-  title: string;
-  description?: string;
-  text: string;
-  /** Lets the player turn on the hint that shows the first letter of each word. */
-  allowShowingFirstLetters: boolean;
-  /** Lets the player turn on the hint that shows each hidden word in full. */
-  allowShowingText: boolean;
-};
+export type Text = CreateTextDto & { id: string };
 
 /** Holds the stored texts. The feature reads a text by its id and adds new ones. */
 export type TextRows = {

@@ -1,5 +1,3 @@
-import { ChildRenderer } from "#src/features/play/ChildRenderer.js";
-
 export enum WordHint {
   None = "none",
   FirstLetters = "first-letters",
@@ -13,7 +11,7 @@ type WordRendererOptions = {
   onRevealRequest: (index: number) => void;
 };
 
-export class WordRenderer implements ChildRenderer {
+export class WordRenderer {
   private readonly index: number;
   private readonly length: number;
   private readonly containerElement: HTMLElement;

@@ -1,7 +1,6 @@
 import { RevealedWord, SkeletonLexeme } from "@guessir/game";
 
-import { newElement, requireElement } from "#src/shared/dom.js";
-import { ChildRenderer } from "#src/features/play/ChildRenderer.js";
+import { newElement } from "#src/shared/dom.js";
 import { WordHint, WordRenderer } from "./WordRenderer";
 
 type TextRendererOptions = {
@@ -12,11 +11,9 @@ type TextRendererOptions = {
   onRevealRequest: (index: number) => void;
 };
 
-export class TextRenderer implements ChildRenderer {
+export class TextRenderer {
   private readonly containerElement: HTMLElement;
   private readonly lexemes: SkeletonLexeme[];
-  private readonly title?: string;
-  private readonly description?: string;
   private readonly deps: Pick<TextRendererOptions, "onRevealRequest">;
   private readonly wordRenderers = new Map<
     // Lexeme index
@@ -29,12 +26,20 @@ export class TextRenderer implements ChildRenderer {
   constructor({ lexemes, title, description, ...deps }: TextRendererOptions) {
     this.deps = deps;
     this.lexemes = lexemes;
-    this.title = title;
-    this.description = description;
-    this.containerElement = document.createElement("article");
-    this.containerElement.id = "text-container";
+    const lexemesElement = newElement("div", { id: "lexemes" });
 
-    this.initElement();
+    this.containerElement = newElement(
+      "article",
+      { id: "text-container" },
+      newElement("h1", { id: "title", class: title ? false : "hide" }, title ?? ""),
+      newElement(
+        "p",
+        { id: "description", class: description ? false : "hide" },
+        description ?? "",
+      ),
+      lexemesElement,
+    );
+    this.renderLexemes(lexemesElement);
   }
 
   public getElement(): HTMLElement {
@@ -103,28 +108,6 @@ export class TextRenderer implements ChildRenderer {
     }
 
     this.wordRenderers.forEach((wordRenderer) => wordRenderer.setHint(hint));
-  }
-
-  private initElement() {
-    this.containerElement.replaceChildren(
-      newElement("h1", { id: "title", class: "hide" }),
-      newElement("p", { id: "description", class: "hide" }),
-      newElement("div", { id: "lexemes" }),
-    );
-
-    const { titleElement, descriptionElement, lexemesElement } = getElements(this.containerElement);
-
-    if (this.title) {
-      titleElement.classList.remove("hide");
-      titleElement.textContent = this.title;
-    }
-
-    if (this.description) {
-      descriptionElement.classList.remove("hide");
-      descriptionElement.textContent = this.description;
-    }
-
-    this.renderLexemes(lexemesElement);
   }
 
   /**
@@ -209,24 +192,4 @@ function isClosing(character: string, followsWord: boolean) {
 
 function isOpening(character: string) {
   return openingCharacters.has(character) || straightQuotes.has(character);
-}
-
-export function getElements(containerElement: HTMLElement) {
-  const titleElement = requireElement({
-    root: containerElement,
-    selector: "#title",
-    type: HTMLElement,
-  });
-  const descriptionElement = requireElement({
-    root: containerElement,
-    selector: "#description",
-    type: HTMLElement,
-  });
-  const lexemesElement = requireElement({
-    root: containerElement,
-    selector: "#lexemes",
-    type: HTMLElement,
-  });
-
-  return { titleElement, descriptionElement, lexemesElement };
 }

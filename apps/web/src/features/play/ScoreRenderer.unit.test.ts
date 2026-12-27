@@ -56,6 +56,14 @@ describe(ScoreRenderer, () => {
     expect(getElementText(scoreRenderer.getElement(), "#score-percent")).toBe("30%");
   });
 
+  it("should show 29% for 29 of 100 words", () => {
+    const renderer = new ScoreRenderer({ wordLikeCount: 100 });
+
+    renderer.addScore(29);
+
+    expect(getElementText(renderer.getElement(), "#score-percent")).toBe("29%");
+  });
+
   it("should not show 100% while words are still hidden", () => {
     const longScoreRenderer = new ScoreRenderer({ wordLikeCount: 700 });
 

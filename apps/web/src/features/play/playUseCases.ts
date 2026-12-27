@@ -16,7 +16,7 @@ import { Logger } from "@guessir/logger";
 
 const logger = Logger.root.scope("play");
 
-export type PlayUseCasesOptions = {
+type PlayUseCasesOptions = {
   game: Game;
 };
 
@@ -29,8 +29,8 @@ export class PlayUseCases {
   private readonly scoreRenderer: ScoreRenderer;
   private readonly gameElement: HTMLElement;
 
-  /** The hint the user turned on last, which turns on once its letters load. */
-  private wantedHint = WordHint.None;
+  /** Only the latest load can show a hint. */
+  private wantedLoad?: () => Promise<void>;
 
   constructor({ ...deps }: PlayUseCasesOptions) {
     const { skeleton } = deps.game;
@@ -103,7 +103,7 @@ export class PlayUseCases {
     try {
       guessedWords = await this.deps.game.guess(word);
     } catch (error) {
-      logger.error("Failed to check the guess", { word }, error);
+      logger.error("Failed to check the guess", error);
       this.controlsRenderer.returnGuess(word);
       this.controlsRenderer.announce("Could not check this guess");
       return;
@@ -158,20 +158,20 @@ export class PlayUseCases {
     failureStatus: string;
   }) {
     if (!options.isShown) {
-      this.wantedHint = WordHint.None;
+      this.wantedLoad = undefined;
       this.textRenderer.setHint(WordHint.None);
       return;
     }
 
-    this.wantedHint = options.hint;
+    this.wantedLoad = options.load;
 
     try {
       await options.load();
     } catch (error) {
       logger.error("Failed to load the hint", { hint: options.hint }, error);
 
-      if (this.wantedHint === options.hint) {
-        this.wantedHint = WordHint.None;
+      if (this.wantedLoad === options.load) {
+        this.wantedLoad = undefined;
         options.uncheck();
         this.controlsRenderer.announce(options.failureStatus);
       }
@@ -179,7 +179,7 @@ export class PlayUseCases {
       return;
     }
 
-    if (this.wantedHint === options.hint) {
+    if (this.wantedLoad === options.load) {
       this.textRenderer.setHint(options.hint);
       track(AnalyticsEvents.HintShown, { hint: options.trackedHint });
     }

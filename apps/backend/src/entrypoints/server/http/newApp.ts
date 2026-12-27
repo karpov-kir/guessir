@@ -41,7 +41,7 @@ export async function newApp({ module, ...options }: AppOptions) {
     .getInstance()
     .addHook("onResponse", async (request, reply) => {
       requestLogger.info(
-        `${request.method} ${request.url} ${reply.statusCode} in ${Math.round(reply.elapsedTime)}ms`,
+        `${request.method} ${request.routeOptions.url ?? "unmatched"} ${reply.statusCode} in ${Math.round(reply.elapsedTime)}ms`,
       );
     });
 

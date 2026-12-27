@@ -3,34 +3,29 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { fakeSystemTheme } from "#tests/utils/fakeSystemTheme.js";
 import { newThemeUseCases, ThemeUseCases, type ThemeUseCasesOptions } from "./themeUseCases";
 
+import type { ThemeStorage } from "./port";
+
 let root: HTMLElement;
 let button: HTMLButtonElement;
-let storage: Storage;
+let storage: ThemeStorage;
 
-const createStorage = (): Storage => {
+const createStorage = (): ThemeStorage => {
   const values = new Map<string, string>();
 
   return {
-    get length() {
-      return values.size;
-    },
-    clear: () => values.clear(),
     getItem: (key) => values.get(key) ?? null,
-    key: (index) => Array.from(values.keys())[index] ?? null,
-    removeItem: (key) => void values.delete(key),
     setItem: (key, value) => void values.set(key, value),
   };
 };
 
-const createBrokenStorage = (): Storage =>
-  Object.assign(createStorage(), {
-    getItem: () => {
-      throw new Error("Storage is blocked");
-    },
-    setItem: () => {
-      throw new Error("Storage is blocked");
-    },
-  });
+const createBrokenStorage = (): ThemeStorage => ({
+  getItem: () => {
+    throw new Error("Storage is blocked");
+  },
+  setItem: () => {
+    throw new Error("Storage is blocked");
+  },
+});
 
 const initToggle = (options: Partial<ThemeUseCasesOptions> = {}) =>
   newThemeUseCases({

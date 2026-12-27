@@ -65,6 +65,58 @@ describe(TextGame, () => {
     ]);
   });
 
+  it("should index repeated words after dropping spaces before punctuation and line breaks", () => {
+    const game = new TextGame({ text: "One  , one  \none" });
+
+    expect(game.wordCount).toBe(3);
+    expect(game.guess("one")).toEqual([
+      { index: 0, word: "One" },
+      { index: 3, word: "one" },
+      { index: 5, word: "one" },
+    ]);
+  });
+
+  it("should hide, count and hint whole supplementary letters", () => {
+    const game = new TextGame({ text: "a𐐨b 𐐀x" });
+
+    expect(game.lexemes()).toEqual([
+      { index: 0, length: 3 },
+      { index: 1, character: " " },
+      { index: 2, length: 2 },
+    ]);
+    expect(game.firstLetters()).toEqual([
+      { index: 0, word: "a" },
+      { index: 2, word: "𐐀" },
+    ]);
+    expect(game.guess("𐐨x")).toEqual([{ index: 2, word: "𐐀x" }]);
+  });
+
+  it("should keep punctuation and unattached marks out of words", () => {
+    const game = new TextGame({ text: "one -- \u0301 two" });
+
+    expect(game.wordCount).toBe(2);
+    expect(game.lexemes().slice(2, 6)).toEqual([
+      { index: 2, character: "-" },
+      { index: 3, character: "-" },
+      { index: 4, character: " " },
+      { index: 5, character: "\u0301" },
+    ]);
+  });
+
+  it("should keep only attached marks with their letter", () => {
+    expect(new TextGame({ text: "\u0301q\u0301r" }).words()).toEqual([
+      { index: 0, word: "q\u0301r" },
+    ]);
+  });
+
+  it.each([
+    ["dog’s", "dog's"],
+    ["dog`s", "dog's"],
+    ["re—g", "re-g"],
+  ])("should match the original spelling of %s", (text, word) => {
+    expect(new TextGame({ text }).guess(text)).toEqual([{ index: 0, word }]);
+  });
+
   it("should count the words", () => {
     expect(textGame.wordCount).toBe(3);
   });
@@ -137,6 +189,18 @@ describe("an English text with words from other languages", () => {
     expect(game.lexemes()).toEqual(new TextGame({ text: "A café here" }).lexemes());
     expect(game.guess("café")).toEqual([{ index: 2, word: "café" }]);
     expect(game.guess("cafe\u0301")).toEqual([{ index: 2, word: "café" }]);
+  });
+
+  it("should let a player guess Help after an information emoji", () => {
+    const game = new TextGame({ text: "ℹ️Help" });
+
+    expect(game.guess("Help").map(({ word }) => word)).toEqual(["Help"]);
+  });
+
+  it("should keep a Mongolian variation selector inside a guessable word", () => {
+    const word = "ᠠ\u180Bᠪᠠ";
+
+    expect(play(word, [word])).toEqual({ words: [word], found: [[word]] });
   });
 
   it("should keep İ in its word, and find İstanbul's by its base word", () => {
