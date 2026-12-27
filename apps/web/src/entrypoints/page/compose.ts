@@ -6,6 +6,7 @@ import {
   type SystemThemeQuery,
   type ThemeStorage,
 } from "#src/features/theme/exports.js";
+import { newUsageStatisticsUseCases } from "#src/features/usageStatistics/exports.js";
 import {
   browserStorage,
   pageLocation,
@@ -49,8 +50,8 @@ export function compose(overrides: PageOverrides = {}) {
 
   return {
     /**
-     * Binds the analytics `track`, counts the page view, wires the theme toggle and renders the game
-     * page into `body`.
+     * Binds analytics, counts the page view and renders the game page with the theme and usage
+     * statistics controls.
      */
     async mount({ body, themeButton }: { body: HTMLElement; themeButton: HTMLButtonElement }) {
       const analytics = overrides.analytics ?? newAnalytics(config.analytics);
@@ -69,6 +70,7 @@ export function compose(overrides: PageOverrides = {}) {
         clipboard: overrides.clipboard ?? systemClipboard(),
         clock,
       });
+      await newUsageStatisticsUseCases({ preference: analytics }).attach(body);
     },
   };
 }
