@@ -121,21 +121,29 @@ describe("the migrate step", () => {
     ).toHaveLength(2);
   }, 120_000);
 
-  it("should take a database that a release before migrations recorded a kind migrated", async () => {
+  it("should refuse a migrations table without a kind column before writing", async () => {
     postgres = await newTestDatabase();
     await migrateStep(postgres.settings).run();
-    // A release from before migrations recorded a kind made this table without the kind column.
     await postgres.query("ALTER TABLE migrations DROP COLUMN kind");
+    const rows = await postgres.query("SELECT * FROM migrations ORDER BY name");
 
-    server = await serverOver(postgres.settings);
-    await server.stop();
-    server = undefined;
+    await expect(migrateStep(postgres.settings).run()).rejects.toThrow(
+      'column "kind" does not exist',
+    );
+    await expect(serverOver(postgres.settings)).rejects.toThrow('column "kind" does not exist');
+    expect(await postgres.query("SELECT * FROM migrations ORDER BY name")).toEqual(rows);
+  }, 120_000);
+
+  it("should skip migrations recorded by a release image", async () => {
+    postgres = await newTestDatabase();
     await migrateStep(postgres.settings).run();
+    await postgres.query("UPDATE migrations SET name = replace(name, '.ts', '.js'), kind = NULL");
+    const rows = await postgres.query("SELECT name, kind FROM migrations ORDER BY name");
 
-    expect(await migrationRows(postgres)).toEqual([
-      { name: "2022-03-23-initial", kind: null },
-      { name: "2026-11-14-blank-texts", kind: null },
-    ]);
+    await migrateStep(postgres.settings).run();
+    server = await serverOver(postgres.settings);
+
+    expect(await postgres.query("SELECT name, kind FROM migrations ORDER BY name")).toEqual(rows);
   }, 120_000);
 
   it("should throw once the database has not answered for the startup wait", async () => {
