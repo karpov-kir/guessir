@@ -127,6 +127,7 @@ function migrationLine({ event, name, durationSeconds }: Record<string, unknown>
 
 /** Returns the migrator of the database behind `dataSource`, over the migration files beside this file. */
 function newMigrator(dataSource: DataSource) {
+  const files = migrationFileNames();
   // Each migration declares its kind in its file. The migrator writes it beside the migration's
   // name, so older code can read it from the database.
   const kinds = new Map<string, MigrationKind>();
@@ -137,7 +138,7 @@ function newMigrator(dataSource: DataSource) {
 
   return new Umzug({
     // The migrator and the check of a database take the same list of files
-    migrations: migrationFileNames().map((name): RunnableMigration<MigrationContext> => ({
+    migrations: files.map((name): RunnableMigration<MigrationContext> => ({
       name,
       path: join(migrationsDir, name),
       async up(params) {
@@ -150,12 +151,12 @@ function newMigrator(dataSource: DataSource) {
     context,
     storage: {
       async executed({ context: client }) {
-        await client.query(`create table if not exists ${migrationTable}(name text)`);
-        // Releases before migrations recorded a kind made the table without the column
-        await client.query(`alter table ${migrationTable} add column if not exists kind text`);
-        const results = await client.query<MigrationLog[]>(`select name from ${migrationTable}`);
+        await client.query(`create table if not exists ${migrationTable}(name text, kind text)`);
+        const rows = await client.query<{ name: string }[]>(`select name from ${migrationTable}`);
+        const executed = new Set(rows.map(({ name }) => withoutExtension(name)));
 
-        return results.map((result) => result.name);
+        // Umzug matches exact names. The same migration has a .ts source and a .js build.
+        return files.filter((name) => executed.has(withoutExtension(name)));
       },
 
       async logMigration({ name, context: client }) {
@@ -180,24 +181,18 @@ function newMigrator(dataSource: DataSource) {
 
 /**
  * Returns the migrations that the database lacks, and the ones it holds that this code does not
- * know, split by the kind the database records. A row without a kind counts as a contract, the kind
- * the earlier code cannot run past.
+ * know, split by the kind the database records. An unknown migration with a null kind counts as a
+ * contract. An existing migrations table must have a kind column.
  */
 async function compareMigrations(dataSource: DataSource) {
   const known = migrationFileNames().map(withoutExtension);
-  // Both look at the table the queries below reach, the first on the search path
-  const [{ hasTable, hasKind }] = await dataSource.query<{ hasTable: boolean; hasKind: boolean }[]>(
-    `SELECT to_regclass('${migrationTable}') IS NOT NULL AS "hasTable",
-       EXISTS (SELECT FROM pg_attribute
-         WHERE attrelid = to_regclass('${migrationTable}') AND attname = 'kind'
-           AND NOT attisdropped) AS "hasKind"`,
+  const [{ hasTable }] = await dataSource.query<{ hasTable: boolean }[]>(
+    `SELECT to_regclass('${migrationTable}') IS NOT NULL AS "hasTable"`,
   );
-  // Releases before migrations recorded a kind made the table without the column
-  const kindColumn = hasKind ? "kind" : "NULL AS kind";
   const executed = hasTable
-    ? (
-        await dataSource.query<MigrationLog[]>(`SELECT name, ${kindColumn} FROM ${migrationTable}`)
-      ).map(({ name, kind }) => ({ name: withoutExtension(name), kind }))
+    ? (await dataSource.query<MigrationLog[]>(`SELECT name, kind FROM ${migrationTable}`)).map(
+        ({ name, kind }) => ({ name: withoutExtension(name), kind }),
+      )
     : [];
   const unknown = executed.filter(({ name }) => !known.includes(name));
   const isExpand = ({ kind }: { kind: MigrationKind | null }) => kind === MigrationKind.Expand;
