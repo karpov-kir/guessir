@@ -39,6 +39,7 @@ export class UsageStatisticsUseCases {
 
     checkbox.addEventListener("change", () => {
       const requestedState = checkbox.checked ? AnalyticsState.Anonymous : AnalyticsState.OptedOut;
+      const wasFocused = document.activeElement === checkbox;
 
       checkbox.disabled = true;
       status.textContent = "";
@@ -47,6 +48,9 @@ export class UsageStatisticsUseCases {
 
         status.textContent = savedState === requestedState ? "" : "Your choice could not be saved.";
         checkbox.disabled = false;
+        if (wasFocused && document.activeElement === document.body) {
+          checkbox.focus();
+        }
       });
     });
     window.addEventListener("storage", () => void refreshChoice());

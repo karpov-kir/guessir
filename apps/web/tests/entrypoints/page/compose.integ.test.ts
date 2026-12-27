@@ -211,20 +211,40 @@ describe(compose, () => {
     expect(await page.queued()).toEqual([]);
   });
 
+  it("restores focus to the usage statistics checkbox after saving", async () => {
+    const { checkbox } = await usageStatisticsPage().mount();
+
+    checkbox().focus();
+    checkbox().click();
+    // jsdom keeps focus when a checkbox becomes disabled.
+    checkbox().blur();
+
+    await expect.poll(() => checkbox().disabled).toBe(false);
+    expect(document.activeElement).toBe(checkbox());
+  });
+
   it("ignores a second click while saving", async () => {
     const page = usageStatisticsPage();
     const { analytics, body, checkbox } = await page.mount();
+    const guessInput = requireElement({
+      root: body,
+      selector: "#guess-input",
+      type: HTMLInputElement,
+    });
     const delivery = Promise.withResolvers<number>();
     page.transport.mockReturnValueOnce(delivery.promise);
 
+    checkbox().focus();
     checkbox().click();
     checkbox().click();
+    guessInput.focus();
     const statusWhileSaving = body.querySelector("footer [role=status]")?.textContent;
     const wasDisabled = checkbox().disabled;
     delivery.resolve(204);
 
     await expect.poll(() => checkbox().disabled).toBe(false);
     expect(wasDisabled).toBe(true);
+    expect(document.activeElement).toBe(guessInput);
     expect(checkbox().checked).toBe(false);
     expect(await analytics.getState()).toBe(AnalyticsState.OptedOut);
     expect(statusWhileSaving).toBe("");
