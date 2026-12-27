@@ -14,6 +14,8 @@ The backend, `game` and `logger` run in Node as the tsc output in `dist/`, so th
 
 The web app sends anonymous usage statistics through `@kk-forge/artel-collector`, to the Guessir product's `site` channel in the Artel admin. `apps/web/src/entities/analytics/analytics.ts` lists the events. The channel's allowlist holds the same names, params and values, so a change to one needs the same change to the other. `apps/web/env/.env.development` holds the channel's test key, and `apps/web/env/.env.production` its live key.
 
+The footer checkbox changes the collector's own stored choice, and opting out drops queued usage events and stops further collection.
+
 ## Database migrations
 
 A migration is a file in `apps/backend/src/infra/db/migrations/` that exports `up` and `kind`. A migration without a valid `kind` fails to load and fails the tests.

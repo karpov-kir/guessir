@@ -1,0 +1,10 @@
+#usage-statistics {
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: 16px var(--gutter) 24px;
+  color: var(--muted);
+}
+
+#usage-statistics-status {
+  font-size: var(--text-xs);
+}
