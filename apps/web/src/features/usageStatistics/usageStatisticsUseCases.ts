@@ -49,7 +49,7 @@ export class UsageStatisticsUseCases {
         status.textContent = savedState === requestedState ? "" : "Your choice could not be saved.";
         checkbox.disabled = false;
         if (wasFocused && document.activeElement === document.body) {
-          checkbox.focus();
+          checkbox.focus({ preventScroll: true });
         }
       });
     });

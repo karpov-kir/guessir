@@ -218,9 +218,12 @@ describe(compose, () => {
     checkbox().click();
     // jsdom keeps focus when a checkbox becomes disabled.
     checkbox().blur();
+    const focus = vi.spyOn(checkbox(), "focus");
 
     await expect.poll(() => checkbox().disabled).toBe(false);
     expect(document.activeElement).toBe(checkbox());
+    // The visitor may have scrolled away while the choice was being saved.
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
   });
 
   it("ignores a second click while saving", async () => {
