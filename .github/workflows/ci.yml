@@ -28,6 +28,7 @@ jobs:
       dev: ${{ inputs.dev == true }}
       version-task: backend:version
       tag-prefix: backend-
+      changelog-path: apps/backend/CHANGELOG.md
       images: guessir-backend . apps/backend/docker/Dockerfile
     secrets: { DOCKER_REGISTRY_TOKEN: "${{ secrets.DOCKER_REGISTRY_TOKEN }}" }
   release-web:
@@ -39,5 +40,6 @@ jobs:
       dev: ${{ inputs.dev == true }}
       version-task: web:version
       tag-prefix: web-
+      changelog-path: apps/web/CHANGELOG.md
       images: guessir-web . apps/web/docker/Dockerfile
     secrets: { DOCKER_REGISTRY_TOKEN: "${{ secrets.DOCKER_REGISTRY_TOKEN }}" }

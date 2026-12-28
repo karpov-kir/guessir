@@ -6,6 +6,10 @@ The game is built for English, contractions included. It still reads a word from
 
 ## Release
 
+Use the [changelog index](CHANGELOG.md) to record a change under `[Unreleased]` for each app it affects. Include changes to shared workspaces, production dependencies and build inputs. For example, a change in `game` that affects both local and shared games belongs in both histories.
+
+Prepare one release per PR. Change only the app version, its matching workspace version in `package-lock.json` and its changelog. Move the pending entries to `## [X.Y.Z] - YYYY-MM-DD` and update the version and Unreleased links using that app's tags. The stable GitHub Release takes its notes from this section.
+
 Raise `version` in `apps/backend/package.json` or `apps/web/package.json`. CI on `main` then publishes `dr.kk-forge.com/guessir-backend:<version>` or `dr.kk-forge.com/guessir-web:<version>` with a GitHub Release `backend-v<version>` or `web-v<version>`. A manual run of CI on a branch releases `<version>-dev.<run>` for a trial on the server.
 
 ## Database migrations
